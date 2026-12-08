@@ -1,0 +1,11 @@
+# Local personal secrets & live workspace data (NEVER commit!)
+secrets.local.json
+*.local.json
+data.json
+
+# Local temp & backup files
+.tmp/
+assets/flurry.original.glb
+node_modules/
+.DS_Store
+Thumbs.db

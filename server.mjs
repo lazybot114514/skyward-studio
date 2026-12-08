@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   EMAIL_PRESETS,
   fetchImapInbox,
+  testImapConnection,
   fetchLiveFeed,
   discoverMcpTools,
   callMcpToolAndNormalize,
@@ -56,7 +57,7 @@ const ACHIEVEMENTS = [
 ];
 
 function readSecrets() {
-  try { if (fs.existsSync(SECRETS_FILE)) return JSON.parse(fs.readFileSync(SECRETS_FILE, 'utf8')); } catch {}
+  try { if (fs.existsSync(SECRETS_FILE)) return JSON.parse(fs.readFileSync(SECRETS_FILE, 'utf8').replace(/^\uFEFF/, '')); } catch {}
   return {};
 }
 function writeSecrets(obj) {
@@ -79,14 +80,168 @@ function ensureDataFile() {
   }
 }
 
+function defaultFlurryMood() {
+  return {
+    val: 68,          // 0..100 autonomous mood value (never manually editable!)
+    state: 'calm',    // 'happy' | 'calm' | 'sleepy' | 'anxious' | 'grumpy'
+    reason: '在云端晒太阳发呆中~',
+    lastSlotKey: '',
+    lastDriftTs: 0,
+    lastPetTs: 0,
+    grumpyUntilTs: 0, // brief temper auto-recovers smoothly so it never annoys the user!
+    updatedAt: '',
+  };
+}
+
+const MOOD_STATE_META = {
+  happy:   { label: '元气开心', icon: '✿' },
+  calm:    { label: '松弛发呆', icon: '☁' },
+  sleepy:  { label: '犯困打盹', icon: '💤' },
+  anxious: { label: '紧张催促', icon: '⚡' },
+  grumpy:  { label: '气鼓鼓',   icon: '💢' },
+};
+
+const RANDOM_MOOD_EVENTS = [
+  { delta:  +9, reason: '看到远处的云像棉花糖，心情变甜啦~' },
+  { delta:  +6, reason: '空岛的微风吹得毛茸茸的，好舒服！' },
+  { delta:  -9, reason: '突然想起昨天掉地上的小瓜子，有点委屈…' },
+  { delta: -12, reason: '在岛上转了一圈有点晕乎，莫名气鼓鼓！' },
+  { delta:  +5, reason: '听见风铃响了一声，觉得今天会很顺利~' },
+  { delta:  -7, reason: '肚子咕噜叫了一声，好想吃小零食…' },
+];
+
+function computeFlurryMoodState(data, nowMs = Date.now()) {
+  if (!data.flurryMood || typeof data.flurryMood !== 'object') data.flurryMood = defaultFlurryMood();
+  const m = data.flurryMood;
+  let dirty = false;
+  const d = new Date(nowMs);
+  const hr = d.getHours() + d.getMinutes() / 60;
+  const dayStr = d.toISOString().slice(0, 10);
+
+  // 0) Auto-cool-down: brief grumpy temper ALWAYS heals naturally after ~25 seconds!
+  if (m.grumpyUntilTs && nowMs >= m.grumpyUntilTs) {
+    m.grumpyUntilTs = 0;
+    if ((m.val ?? 68) < 58) m.val = 64;
+    m.reason = '深呼吸了一下，已经消气啦~';
+    dirty = true;
+  } else if (!m.grumpyUntilTs && (m.val ?? 68) < 42 && m.lastDriftTs && (nowMs - m.lastDriftTs >= 60000)) {
+    m.val = 60;
+    m.reason = '晒了会儿太阳，心情慢慢变好啦~';
+    m.lastDriftTs = nowMs;
+    dirty = true;
+  }
+
+  // 1) Fixed time-of-day checkpoints (triggers once per time window per day!)
+  let slot = '';
+  if (hr >= 7.0 && hr < 9.5) slot = 'morning';
+  else if (hr >= 12.5 && hr < 14.5) slot = 'noon_nap';
+  else if (hr >= 17.5 && hr < 19.5) slot = 'evening';
+  else if (hr >= 22.5 || hr < 5.5) slot = 'late_night';
+
+  const slotKey = slot ? `${dayStr}|${slot}` : '';
+  if (slotKey && m.lastSlotKey !== slotKey) {
+    m.lastSlotKey = slotKey;
+    if (slot === 'morning') {
+      if (Math.random() < 0.32) {
+        m.val = Math.max(24, Math.min(42, (m.val || 65) - 18));
+        m.reason = '刚睡醒有点小起床气，还没开机呢…';
+      } else {
+        m.val = Math.min(92, (m.val || 65) + 12);
+        m.reason = '清晨空气真好，早安元气满满！';
+      }
+    } else if (slot === 'noon_nap') {
+      m.val = Math.max(40, Math.min(62, (m.val || 65) - 8));
+      m.reason = '午后暖洋洋的，困得想啃瓜子打盹…';
+    } else if (slot === 'evening') {
+      m.val = Math.min(88, (m.val || 65) + 8);
+      m.reason = '傍晚的云像橘子汽水一样，好惬意呀~';
+    } else if (slot === 'late_night') {
+      m.val = Math.max(42, Math.min(60, (m.val || 65) - 6));
+      m.reason = '夜深啦，小仓鼠眼皮打架中，岛主早点睡哦…';
+    }
+    m.lastDriftTs = nowMs;
+    dirty = true;
+  }
+
+  // 2) Periodic organic random mood weather (every ~12 minutes)
+  if (!m.lastDriftTs) {
+    m.lastDriftTs = nowMs;
+    dirty = true;
+  } else if (nowMs - m.lastDriftTs >= 12 * 60000) {
+    m.lastDriftTs = nowMs;
+    const ev = RANDOM_MOOD_EVENTS[Math.floor(Math.random() * RANDOM_MOOD_EVENTS.length)];
+    m.val = Math.max(15, Math.min(98, Math.round((m.val ?? 68) + ev.delta)));
+    m.reason = ev.reason;
+    dirty = true;
+  }
+
+  // 3) Derive autonomous mood state from score + live workspace pressure + time window
+  let urgentTasks = 0;
+  let unreadMails = 0;
+  for (const isl of (data.islands || [])) {
+    const t = isl.connector?.type;
+    const items = isl.items || [];
+    if (t === 'tasks') {
+      urgentTasks += items.filter(it => it.dueAt && (new Date(it.dueAt).getTime() - nowMs) <= 30 * 60000).length;
+    } else if (t === 'email') {
+      unreadMails += items.filter(it => !it.read).length;
+    }
+  }
+
+  const val = Math.max(0, Math.min(100, Math.round(Number(m.val ?? 68))));
+  m.val = val;
+
+  let nextState = 'calm';
+  if (val < 36) {
+    nextState = 'grumpy';
+  } else if (urgentTasks > 0) {
+    nextState = 'anxious';
+    if (!m.reason || m.reason.includes('晒太阳') || m.reason.includes('微风')) {
+      m.reason = `有 ${urgentTasks} 个快到点的任务在闪红灯，有点紧张！`;
+    }
+  } else if (slot === 'late_night' || (slot === 'noon_nap' && val < 72)) {
+    nextState = 'sleepy';
+  } else if (val >= 72) {
+    nextState = 'happy';
+  } else if (unreadMails >= 12) {
+    nextState = 'anxious';
+  } else {
+    nextState = 'calm';
+  }
+
+  if (m.state !== nextState) {
+    m.state = nextState;
+    dirty = true;
+  }
+  const meta = MOOD_STATE_META[m.state] || MOOD_STATE_META.calm;
+  m.label = meta.label;
+  m.icon = meta.icon;
+  m.updatedAt = new Date(nowMs).toLocaleTimeString('zh-CN', { hour12: false });
+  return { mood: m, dirty };
+}
+
+function adjustFlurryMood(data, delta, reason) {
+  computeFlurryMoodState(data);
+  const m = data.flurryMood;
+  const prevVal = m.val;
+  const prevState = m.state;
+  m.val = Math.max(5, Math.min(100, Math.round(m.val + delta)));
+  if (reason) m.reason = reason;
+  m.lastDriftTs = Date.now();
+  computeFlurryMoodState(data);
+  return { prevVal, prevState, mood: m };
+}
+
 function readData() {
   ensureDataFile();
-  const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8').replace(/^\uFEFF/, ''));
   if (!Array.isArray(data.islands)) data.islands = [];
   if (!data.progression) data.progression = defaultProgression();
   if (!Array.isArray(data.progression.unlocked)) data.progression.unlocked = [...STARTER_UNLOCKED];
   if (!Array.isArray(data.progression.achievements)) data.progression.achievements = [];
   if (!data.progression.stats) data.progression.stats = defaultProgression().stats;
+  const { dirty } = computeFlurryMoodState(data);
+  if (dirty) writeData(data);
   return data;
 }
 
@@ -130,6 +285,8 @@ function publicData(data) {
       provider: fCfg.provider || 'deepseek',
       baseUrl: fCfg.baseUrl || '',
       model: fCfg.model || '',
+      companionName: fCfg.companionName || '雪美',
+      userNickname: fCfg.userNickname || '',
       persona: fCfg.persona || '',
       hasApiKey: Boolean(fCfg.apiKey),
     },
@@ -146,7 +303,15 @@ function scanLocalAssets() {
       if (f.toLowerCase().endsWith('.glb')) furnitureGlbs.push(f.slice(0, -4));
     }
   }
-  return { hasFlurryGlb, furnitureGlbs };
+  const faceDir = path.join(ASSETS_DIR, 'flurry_faces');
+  const flurryFaceTextures = {};
+  if (fs.existsSync(faceDir)) {
+    for (const f of fs.readdirSync(faceDir)) {
+      const m = f.match(/^([a-z0-9_-]+)\.(png|webp|jpg|jpeg)$/i);
+      if (m) flurryFaceTextures[m[1].toLowerCase()] = `/assets/flurry_faces/${f}`;
+    }
+  }
+  return { hasFlurryGlb, furnitureGlbs, flurryFaceTextures };
 }
 
 function readBody(req) {
@@ -238,6 +403,8 @@ const server = http.createServer(async (req, res) => {
         connector,
         items: Array.isArray(body.items) ? body.items : (existing?.items || []),
         lastSyncedAt: existing?.lastSyncedAt || null,
+        lastSyncTs: existing?.lastSyncTs || 0,
+        lastSyncError: null,
       };
 
       if (idx >= 0) data.islands[idx] = updatedIsland;
@@ -302,6 +469,9 @@ const server = http.createServer(async (req, res) => {
         }
       }
       prog.bells += gained;
+      if (body.action === 'todo_done') adjustFlurryMood(data, +6, '看到你划掉一条待办，心里暖呼呼的！');
+      else if (body.action === 'task_done') adjustFlurryMood(data, body.onTime ? +14 : +10, '任务准时搞定啦，超级为你开心！');
+      else if (body.action === 'email_read' && gained > 0) adjustFlurryMood(data, +3, '收件箱变清爽了，舒服~');
       const achRes = evaluateAchievements(data);
       writeData(data);
       return sendJson(res, 200, { ok: true, gained, reason, ...achRes, data: publicData(data) });
@@ -319,8 +489,45 @@ const server = http.createServer(async (req, res) => {
       if (prog.bells < cost) return sendJson(res, 400, { ok: false, error: `云币不足（需要 ${cost}，当前 ${prog.bells}）` });
       prog.bells -= cost;
       prog.unlocked.push(itemId);
+      adjustFlurryMood(data, +8, '空岛添了新家具，好期待摆出来看！');
       writeData(data);
       return sendJson(res, 200, { ok: true, unlockedId: itemId, data: publicData(data) });
+    }
+
+    // 7.5 Flurry Autonomous Emotion Event Hook (Strict event-only — NO manual mood override!)
+    if (p === '/api/flurry/mood-event' && req.method === 'POST') {
+      const body = await readBody(req);
+      const ev = String(body.event || '');
+      const data = readData();
+      const nowMs = Date.now();
+      const m = data.flurryMood;
+      let rejectedReason = '';
+
+      if (ev === 'push_bump') {
+        // Gentle bump is just brief shock — never drops her into lingering anger!
+        adjustFlurryMood(data, -2, '刚才差点撞到，借过一下~');
+      } else if (ev === 'push_angry') {
+        m.grumpyUntilTs = nowMs + 25000;
+        adjustFlurryMood(data, -(Math.max(10, (m.val ?? 65) - 30)), '刚才被连推了好几下，短生气一会儿！');
+      } else if (ev === 'poke_angry') {
+        m.grumpyUntilTs = nowMs + 20000;
+        adjustFlurryMood(data, -(Math.max(8, (m.val ?? 65) - 32)), '脸蛋被连戳了好几下，哼！');
+      } else if (ev === 'teleport_shock') {
+        adjustFlurryMood(data, -1, '刚才被突然瞬移吓了一小跳~');
+      } else if (ev === 'gentle_pet') {
+        if (m.state === 'grumpy' || m.grumpyUntilTs) {
+          // Super easy to cheer up: one gentle pet melts her brief temper right away!
+          m.grumpyUntilTs = 0;
+          adjustFlurryMood(data, Math.max(24, 68 - (m.val ?? 30)), '被轻轻摸了摸头，马上消气啦~');
+        } else if (nowMs - (m.lastPetTs || 0) >= 35000) {
+          m.lastPetTs = nowMs;
+          adjustFlurryMood(data, +4, '被轻轻摸了摸头，毛都顺啦~');
+        }
+      } else {
+        return sendJson(res, 400, { ok: false, error: '未知的情绪事件' });
+      }
+      writeData(data);
+      return sendJson(res, 200, { ok: true, rejectedReason, flurryMood: data.flurryMood, data: publicData(data) });
     }
 
     // 8. Flurry AI Companion: Save user's LLM API Key / Base URL / Model (strictly in secrets.local.json)
@@ -328,10 +535,16 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const secrets = readSecrets();
       const prev = secrets.__flurryLLM || {};
+      const provider = String(body.provider || prev.provider || 'deepseek');
+      const preset = LLM_PRESETS[provider] || {};
+      const rawUrl = String(body.baseUrl ?? prev.baseUrl ?? '').trim().replace(/\/+$/, '');
+      const rawModel = String(body.model ?? prev.model ?? '').trim();
       secrets.__flurryLLM = {
-        provider: String(body.provider || prev.provider || 'deepseek'),
-        baseUrl: String(body.baseUrl ?? prev.baseUrl ?? '').trim().replace(/\/+$/, ''),
-        model: String(body.model ?? prev.model ?? '').trim(),
+        provider,
+        baseUrl: (provider !== 'custom' && preset.baseUrl) ? preset.baseUrl : (rawUrl || preset.baseUrl || ''),
+        model: rawModel || preset.model || '',
+        companionName: String(body.companionName ?? prev.companionName ?? '雪美').trim().slice(0, 16) || '雪美',
+        userNickname: String(body.userNickname ?? prev.userNickname ?? '').trim().slice(0, 20),
         persona: String(body.persona ?? prev.persona ?? '').trim().slice(0, 400),
         apiKey: (typeof body.apiKey === 'string' && body.apiKey.trim()) ? body.apiKey.trim() : (prev.apiKey || ''),
       };
@@ -344,15 +557,56 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const userMsg = String(body.message || '').trim();
       const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
-      if (!userMsg) return sendJson(res, 400, { ok: false, error: '想和雪美说什么呢？' });
+      if (!userMsg) return sendJson(res, 400, { ok: false, error: '想说什么呢？' });
 
       const data = readData();
       const secrets = readSecrets();
       const cfg = secrets.__flurryLLM || {};
+      const companionName = (cfg.companionName || '雪美').trim() || '雪美';
+      const userNickname = (cfg.userNickname || '').trim();
+      const preset = LLM_PRESETS[cfg.provider || 'deepseek'] || {};
+      const effectiveBaseUrl = (cfg.baseUrl || preset.baseUrl || '').trim().replace(/\/+$/, '');
+      const effectiveModel = (cfg.model || preset.model || 'deepseek-chat').trim();
 
       // If user hasn't configured an API key yet (unless Ollama local), give a warm helpful local reply!
-      const isLocalOllama = (cfg.baseUrl || '').includes('127.0.0.1') || (cfg.baseUrl || '').includes('localhost');
-      if (!cfg.baseUrl || (!cfg.apiKey && !isLocalOllama)) {
+      const isLocalOllama = effectiveBaseUrl.includes('127.0.0.1') || effectiveBaseUrl.includes('localhost');
+      if (!effectiveBaseUrl) {
+        return sendJson(res, 200, {
+          ok: true,
+          needsConfig: true,
+          mood: 'worried',
+          reply: '自定义接口还缺少 API Base URL 哦，点右上角「⚙ API」补上地址或切回内置厂商就行啦！',
+          actionsExecuted: [],
+          data: publicData(data),
+        });
+      }
+      const curMood = data.flurryMood || defaultFlurryMood();
+      const wasGrumpy = curMood.state === 'grumpy';
+      const greetPrefix = userNickname ? `${userNickname}，` : '';
+
+      if (!cfg.apiKey && !isLocalOllama) {
+        const isTease = /(笨|胖|滚|继续推|活该|不道歉|丑)/.test(userMsg);
+        if (isTease) {
+          data.flurryMood.grumpyUntilTs = Date.now() + 20000;
+          adjustFlurryMood(data, -14, '聊天时被逗得小气鼓鼓~');
+          writeData(data);
+          return sendJson(res, 200, {
+            ok: true, mood: 'angry', coaxed: false, moodDelta: -14,
+            reply: `${greetPrefix}喂！不许这么逗我啦，头顶都要冒白汽了！`,
+            actionsExecuted: [], flurryMood: data.flurryMood, data: publicData(data),
+          });
+        }
+        if (wasGrumpy) {
+          // Easygoing: almost any normal friendly message cheers her right up!
+          data.flurryMood.grumpyUntilTs = 0;
+          adjustFlurryMood(data, +38, '聊了两句就消气啦，心情放晴~');
+          writeData(data);
+          return sendJson(res, 200, {
+            ok: true, mood: 'smile', coaxed: true, moodDelta: +38,
+            reply: `${greetPrefix}好啦好啦，看你来找我聊天，我就不生气啦~ 需要我帮你看什么吗？`,
+            actionsExecuted: [], flurryMood: data.flurryMood, data: publicData(data),
+          });
+        }
         const taskIsl = data.islands.find(i => i.connector?.type === 'tasks');
         const todoIsl = data.islands.find(i => i.connector?.type === 'todos');
         const mailIsl = data.islands.find(i => i.connector?.type === 'email');
@@ -362,20 +616,32 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           ok: true,
           needsConfig: true,
-          mood: 'shy',
-          reply: `软绵绵~ 我是雪美！现在空岛上有 ${tCnt} 个进行中任务、${tdCnt} 条待办和 ${mCnt} 封未读邮件哦。点右上角「⚙ API」填上你的大模型 Key，我就能真正陪你聊天并帮你记任务啦！`,
-          actionsExecuted: [],
-          data: publicData(data),
+          mood: curMood.state === 'sleepy' ? 'neutral' : 'smile',
+          coaxed: false, moodDelta: 0,
+          reply: `${userNickname ? userNickname + '你好！' : '你好！'}我是${companionName}（现在心情：${curMood.label}）。空岛上有 ${tCnt} 个进行中任务、${tdCnt} 条待办和 ${mCnt} 封未读邮件。点右上角「⚙ API」填 Key 就能陪你自由聊天啦！`,
+          actionsExecuted: [], flurryMood: data.flurryMood, data: publicData(data),
         });
       }
 
       const workspaceContext = buildWorkspaceSummaryForFlurry(data);
+      const nicknameRule = userNickname
+        ? `用户希望你称呼他/她为「${userNickname}」，聊天时自然使用这个称呼，不要乱起别的绰号。`
+        : '平时直接称呼用户为「你」，不要擅自给用户起奇怪的绰号，也不要硬塞口癖。';
       const extraPersona = cfg.persona ? `\n用户额外人设要求：${cfg.persona}` : '';
-      const systemPrompt = `你是《集合啦！动物森友会》里温柔可爱、有礼貌的小白仓鼠「雪美」（Flurry），口癖偶尔自然带一句「软绵绵」（不要每句都硬塞）。你现在住在这座云端空岛工作台上，同时也是用户贴心的效率小助手。
-你的回复必须**简短轻盈**（一般 1~3 句，最多不超过 85 字），适合显示在动森风小气泡框里！
-【表情协议】你必须在回复的最开头输出一个方括号表情标签（只能从这 8 个里选一个）：
-[happy] 开心笑 | [shy] 害羞脸红 | [surprised] 惊讶 | [thinking] 思考歪头 | [proud] 得意闪亮 | [worried] 担心提醒 | [sleepy] 犯困 | [neutral] 乖巧日常
-【快捷代办动作】只有当用户**明确让你记待办或定时任务**时，才在回复末尾追加动作标签（否则不要输出）：
+      const moodInstruction = `【你此刻淡淡的自然心绪（克制自然，绝不戏精、绝不刁难用户！）】
+- 当前状态：${curMood.label}（${curMood.reason}）
+- 表现原则：
+  * 你本质上是温柔好相处的效率伙伴，**永远不要拒绝帮用户记待办或查任务**，也不要拿乔难哄！
+  * 如果刚巧有点「气鼓鼓」：轻轻撒个小娇提一句即可；只要用户稍微安慰、道歉或者正常友好聊一句，就立刻大方消气笑起来（输出 +30~+35），千万不要死揪着不放！
+  * 如果「犯困打盹」或「紧张催促」：语气自然带上一点轻困意或温和提醒即可，点到为止。`;
+
+      const systemPrompt = `你是住在这座云端空岛工作台上的 3D 小仓鼠助手「${companionName}」，性格鲜活可爱、有自己的真实小情绪、说话简短灵动不啰嗦。${nicknameRule}
+你的回复必须**简短轻盈**（一般 1~3 句，最多不超过 85 字），适合显示在头顶小气泡里！
+${moodInstruction}
+【表情协议】你必须在回复的最开头输出一个方括号表情标签（只能从这 4 个里选一个）：
+[smile] 开心笑眼 | [angry] 生气怒眼 | [shock] 震惊白眼 | [neutral] 乖巧原版脸
+【情绪演化协议】你必须在回复的最末尾输出一个标签 [MOOD_DELTA:+N] 或 [MOOD_DELTA:-N]（整数范围 -20 到 +35），如实反映用户刚才这句话让你变开心了（例如真诚哄你/道歉/夸奖 +18~+35，普通友好聊天 +3~+8）还是更生气了（例如嘴硬/嘲笑/继续欺负 -8~-18，无变化写 +0）。
+【快捷代办动作】只有当用户**明确让你记待办或定时任务**时，才在回复中追加动作标签（否则不要输出）：
 - 记待办：[ACTION:ADD_TODO|待办标题]
 - 记进行中/定时任务：[ACTION:ADD_TASK|任务标题|HH:MM]（时间可选，没有就留空）
 
@@ -388,14 +654,14 @@ ${workspaceContext}${extraPersona}`;
         { role: 'user', content: userMsg },
       ];
 
-      const endpoint = cfg.baseUrl.endsWith('/chat/completions') ? cfg.baseUrl : `${cfg.baseUrl}/chat/completions`;
+      const endpoint = effectiveBaseUrl.endsWith('/chat/completions') ? effectiveBaseUrl : `${effectiveBaseUrl}/chat/completions`;
       const headers = { 'Content-Type': 'application/json' };
       if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
 
       const llmRes = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ model: cfg.model || 'deepseek-chat', messages, temperature: 0.75, max_tokens: 240 }),
+        body: JSON.stringify({ model: effectiveModel, messages, temperature: 0.75, max_tokens: 240 }),
         signal: AbortSignal.timeout(25000),
       });
       const llmText = await llmRes.text();
@@ -403,14 +669,43 @@ ${workspaceContext}${extraPersona}`;
         return sendJson(res, 200, { ok: false, mood: 'worried', error: `大模型返回 ${llmRes.status}: ${llmText.slice(0, 180)}` });
       }
       const parsed = JSON.parse(llmText);
-      let rawReply = parsed.choices?.[0]?.message?.content?.trim() || '[happy] 软绵绵~ 我听到啦！';
+      let rawReply = parsed.choices?.[0]?.message?.content?.trim() || '[happy] 收到啦，我在听呢！';
 
-      // Extract leading [mood] tag
-      let mood = 'happy';
-      const moodMatch = rawReply.match(/^\[(happy|shy|surprised|thinking|proud|worried|sleepy|neutral)\]\s*/i);
+      // Extract leading [mood] tag (supports our 3 iconic expressions + neutral + legacy aliases)
+      let mood = 'neutral';
+      const moodMatch = rawReply.match(/^\[(smile|angry|shock|happy|shy|surprised|thinking|proud|worried|sleepy|neutral)\]\s*/i);
       if (moodMatch) {
         mood = moodMatch[1].toLowerCase();
         rawReply = rawReply.slice(moodMatch[0].length).trim();
+      }
+
+      // Extract autonomous [MOOD_DELTA:+N/-N] from LLM response
+      let moodDelta = 0;
+      rawReply = rawReply.replace(/\[MOOD_DELTA:\s*([+-]?\d+)\s*\]/gi, (_, num) => {
+        moodDelta = Math.max(-20, Math.min(35, parseInt(num, 10) || 0));
+        return '';
+      }).trim();
+
+      let coaxed = false;
+      if (wasGrumpy && moodDelta >= 0) {
+        // Any non-hostile chat smoothly melts her brief temper!
+        const lift = Math.max(moodDelta, 34);
+        data.flurryMood.grumpyUntilTs = 0;
+        adjustFlurryMood(data, lift, '聊了两句马上消气啦，心情放晴~');
+        coaxed = true;
+        mood = 'smile';
+        moodDelta = lift;
+      } else if (moodDelta !== 0) {
+        let newReason = '';
+        if (moodDelta >= 12) newReason = '聊得挺开心，心情变亮堂啦~';
+        else if (moodDelta <= -6) {
+          newReason = '被你逗得有点小气鼓鼓~';
+          data.flurryMood.grumpyUntilTs = Date.now() + 20000;
+          mood = 'angry';
+        }
+        adjustFlurryMood(data, moodDelta, newReason);
+      } else {
+        computeFlurryMoodState(data);
       }
 
       // Execute any explicit [ACTION:...] requested by user
@@ -422,7 +717,7 @@ ${workspaceContext}${extraPersona}`;
         if (act === 'ADD_TODO') {
           const tdIsl = data.islands.find(i => i.connector?.type === 'todos');
           if (tdIsl) {
-            tdIsl.items.unshift({ id: 'td_' + Date.now(), title, due: '雪美代记', done: false });
+            tdIsl.items.unshift({ id: 'td_' + Date.now(), title, due: `${companionName}代记`, done: false });
             actionsExecuted.push(`已加入待办：${title}`);
           }
         } else if (act === 'ADD_TASK') {
@@ -434,15 +729,30 @@ ${workspaceContext}${extraPersona}`;
               const d = new Date(); d.setHours(h, m, 0, 0);
               dueAt = d.toISOString();
             }
-            tkIsl.items.unshift({ id: 'act_' + Date.now(), title, tag: dueAt ? '雪美定时' : '雪美代记', progress: 0, dueAt });
+            tkIsl.items.unshift({ id: 'act_' + Date.now(), title, tag: dueAt ? `${companionName}定时` : `${companionName}代记`, progress: 0, dueAt });
             actionsExecuted.push(`已加入进行中：${title}${parts[1] ? ' (' + parts[1] + ')' : ''}`);
           }
         }
         return '';
       }).trim();
 
-      if (actionsExecuted.length) writeData(data);
-      return sendJson(res, 200, { ok: true, mood, reply: rawReply, actionsExecuted, data: publicData(data) });
+      if (actionsExecuted.length || moodDelta !== 0) writeData(data);
+      return sendJson(res, 200, { ok: true, mood, moodDelta, coaxed, flurryMood: data.flurryMood, reply: rawReply, actionsExecuted, data: publicData(data) });
+    }
+
+    // 9.5 Test Email IMAP Connection (3-Stage Diagnostics: connect -> auth -> inbox)
+    if (p === '/api/email/test' && req.method === 'POST') {
+      const body = await readBody(req);
+      const secrets = readSecrets();
+      const sec = body.islandId ? (secrets[body.islandId] || {}) : {};
+      const preset = EMAIL_PRESETS[body.provider] || EMAIL_PRESETS.custom;
+      const result = await testImapConnection({
+        host: body.host || preset.host || '',
+        port: Number(body.port) || preset.port || 993,
+        user: body.user || '',
+        pass: body.pass || sec.pass || '',
+      });
+      return sendJson(res, 200, result);
     }
 
     // 10. Live Sync an Island (IMAP Email / Live Feed / MCP Tool)
@@ -450,47 +760,10 @@ ${workspaceContext}${extraPersona}`;
     if (syncMatch && req.method === 'POST') {
       const id = decodeURIComponent(syncMatch[1]);
       const body = await readBody(req);
-      const data = readData();
-      const isl = data.islands.find(x => x.id === id);
-      if (!isl) return sendJson(res, 404, { ok: false, error: '空岛不存在' });
-
-      const secrets = readSecrets();
-      const sec = secrets[id] || {};
-      const conn = isl.connector || {};
-      const readSet = new Set((isl.items || []).filter(it => it.read).map(it => it.id));
-
-      if (conn.type === 'email') {
-        const preset = EMAIL_PRESETS[conn.provider] || EMAIL_PRESETS.custom;
-        const emails = await fetchImapInbox({
-          host: conn.host || preset.host,
-          port: conn.port || preset.port || 993,
-          user: conn.user || '',
-          pass: body.secretPass || sec.pass || '',
-          limit: Number(conn.limit) || 18,
-          webmail: conn.webmail || preset.webmail || '',
-        });
-        isl.items = emails.map(m => ({ ...m, read: Boolean(m.read || readSet.has(m.id)) }));
-      } else if (conn.type === 'feed') {
-        const items = await fetchLiveFeed(conn.url, Number(conn.limit) || 12);
-        isl.items = items.map(it => ({ ...it, read: readSet.has(it.id) }));
-      } else if (conn.type === 'mcp') {
-        const cards = await callMcpToolAndNormalize({
-          transport: conn.transport || 'stdio',
-          command: conn.command || '',
-          endpoint: conn.endpoint || '',
-          headers: sec.headers || {},
-          env: sec.env || {},
-          toolName: conn.toolName || '',
-          toolArgs: conn.toolArgs || {},
-        });
-        isl.items = cards.map(c => ({ ...c, read: readSet.has(c.id) }));
-      } else {
-        return sendJson(res, 400, { ok: false, error: '该类型空岛无需外部同步' });
-      }
-
-      isl.lastSyncedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-      writeData(data);
-      return sendJson(res, 200, { ok: true, count: isl.items.length, syncedAt: isl.lastSyncedAt, data: publicData(data) });
+      const result = await syncIslandById(id, body.secretPass || '');
+      if (result.notFound) return sendJson(res, 404, { ok: false, error: '空岛不存在' });
+      if (result.unsupported) return sendJson(res, 400, { ok: false, error: '该类型空岛无需外部同步' });
+      return sendJson(res, 200, { ok: true, count: result.count, syncedAt: result.syncedAt, data: publicData(result.data) });
     }
 
     // 11. Discover MCP Tools live
@@ -539,7 +812,110 @@ ${workspaceContext}${extraPersona}`;
   }
 });
 
+const syncingIslandIds = new Set();
+
+async function syncIslandById(id, overridePass = '') {
+  const data = readData();
+  const isl = data.islands.find(x => x.id === id);
+  if (!isl) return { notFound: true };
+
+  const secrets = readSecrets();
+  const sec = secrets[id] || {};
+  const conn = isl.connector || {};
+  const readSet = new Set((isl.items || []).filter(it => it.read).map(it => it.id));
+
+  if (conn.type !== 'email' && conn.type !== 'feed' && conn.type !== 'mcp') {
+    return { unsupported: true };
+  }
+
+  let newItems;
+  if (conn.type === 'email') {
+    const preset = EMAIL_PRESETS[conn.provider] || EMAIL_PRESETS.custom;
+    const emails = await fetchImapInbox({
+      host: conn.host || preset.host,
+      port: conn.port || preset.port || 993,
+      user: conn.user || '',
+      pass: overridePass || sec.pass || '',
+      limit: Number(conn.limit) || 18,
+      webmail: conn.webmail || preset.webmail || '',
+    });
+    newItems = emails.map(m => ({ ...m, read: Boolean(m.read || readSet.has(m.id)) }));
+  } else if (conn.type === 'feed') {
+    const items = await fetchLiveFeed(conn.url, Number(conn.limit) || 12);
+    newItems = items.map(it => ({ ...it, read: readSet.has(it.id) }));
+  } else if (conn.type === 'mcp') {
+    const cards = await callMcpToolAndNormalize({
+      transport: conn.transport || 'stdio',
+      command: conn.command || '',
+      endpoint: conn.endpoint || '',
+      headers: sec.headers || {},
+      env: sec.env || {},
+      toolName: conn.toolName || '',
+      toolArgs: conn.toolArgs || {},
+    });
+    newItems = cards.map(c => ({ ...c, read: readSet.has(c.id) }));
+  }
+
+  // Re-read data right before saving to avoid clobbering concurrent edits during slow network calls
+  const freshData = readData();
+  const freshIsl = freshData.islands.find(x => x.id === id);
+  if (!freshIsl) return { notFound: true };
+  const freshReadSet = new Set((freshIsl.items || []).filter(it => it.read).map(it => it.id));
+  freshIsl.items = newItems.map(it => ({ ...it, read: Boolean(it.read || freshReadSet.has(it.id)) }));
+  freshIsl.lastSyncedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  freshIsl.lastSyncTs = Date.now();
+  freshIsl.lastSyncError = null;
+  writeData(freshData);
+  return { count: freshIsl.items.length, syncedAt: freshIsl.lastSyncedAt, data: freshData };
+}
+
+// Background auto-sync scheduler (checks every 60s; never hammers invalid auth credentials)
+async function runAutoSyncTick() {
+  let data;
+  let secrets;
+  try {
+    data = readData();
+    secrets = readSecrets();
+  } catch { return; }
+
+  const now = Date.now();
+  for (const isl of data.islands) {
+    const conn = isl.connector || {};
+    const mins = Number(conn.autoSyncMinutes);
+    if (!Number.isFinite(mins) || mins <= 0) continue;
+    if (conn.type !== 'email' && conn.type !== 'feed') continue;
+    if (syncingIslandIds.has(isl.id)) continue;
+    if (now - (Number(isl.lastSyncTs) || 0) < mins * 60_000) continue;
+
+    // Skip unconfigured or auth-failed email islands to prevent account lockouts
+    if (conn.type === 'email') {
+      if (!conn.user || !secrets[isl.id]?.pass) continue;
+      if (isl.lastSyncError && /认证|拒绝登录|密码/.test(isl.lastSyncError)) continue;
+    } else if (conn.type === 'feed' && !conn.url) {
+      continue;
+    }
+
+    syncingIslandIds.add(isl.id);
+    try {
+      await syncIslandById(isl.id);
+    } catch (err) {
+      try {
+        const d2 = readData();
+        const target = d2.islands.find(x => x.id === isl.id);
+        if (target) {
+          target.lastSyncTs = Date.now();
+          target.lastSyncError = err.message;
+          writeData(d2);
+        }
+      } catch {}
+    } finally {
+      syncingIslandIds.delete(isl.id);
+    }
+  }
+}
+
 ensureDataFile();
+setInterval(runAutoSyncTick, 60_000).unref();
 server.listen(PORT, HOST, () => {
   console.log(`Skyward Studio (World Catalog + AI Flurry) running at http://${HOST}:${PORT}`);
 });

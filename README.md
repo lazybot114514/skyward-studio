@@ -44,7 +44,7 @@ node server.mjs
 node --use-env-proxy server.mjs
 ```
 
-打开浏览器访问 **http://127.0.0.1:8789/**（可通过环境变量 `PORT=8790` 自定义端口）。
+打开浏览器访问 `http://127.0.0.1:8789/`（可通过环境变量 `PORT=8790` 自定义端口）。
 
 > 也可以直接把本仓库丢给你的 AI Agent（Antigravity / Claude Code / Cursor 等），让它阅读 [AGENT_SETUP.md](./AGENT_SETUP.md) 帮你启动并接入你的个人数据源。
 
