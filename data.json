@@ -1,0 +1,198 @@
+{
+  "updatedAt": "2026/12/8 17:29:50",
+  "progression": {
+    "bells": 110,
+    "unlocked": [
+      "kyoto_sakura",
+      "kyoto_lantern",
+      "kyoto_pool",
+      "kyoto_crane",
+      "nordic_tree",
+      "nordic_bench",
+      "kyoto_postbox",
+      "future_observatory",
+      "nordic_windmill",
+      "future_ecopod"
+    ],
+    "achievements": [
+      "ach_architect"
+    ],
+    "stats": {
+      "emailsRead": 0,
+      "newsRead": 0,
+      "todosDone": 0,
+      "tasksDone": 0,
+      "onTimeTasks": 0,
+      "todayKey": "",
+      "todayEmailRewards": 0,
+      "todayNewsRewards": 0
+    }
+  },
+  "islands": [
+    {
+      "id": "ai_hot",
+      "gx": 0,
+      "gz": 0,
+      "configured": true,
+      "name": "AI 热点",
+      "en": "AI FEED",
+      "sub": "实时抓取 AIHOT / 任意 RSS / JSON 资讯源",
+      "theme": "sakura",
+      "decor": [
+        {
+          "id": "kyoto_sakura",
+          "slotX": 0,
+          "slotZ": 0,
+          "rot": 0
+        },
+        {
+          "id": "future_observatory",
+          "slotX": 3,
+          "slotZ": 0,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "feed",
+        "url": "https://aihot.news/all",
+        "limit": 12
+      },
+      "items": []
+    },
+    {
+      "id": "inbox_main",
+      "gx": 1,
+      "gz": 0,
+      "configured": true,
+      "name": "邮箱收件箱",
+      "en": "MAIL INBOX",
+      "sub": "支持 QQ / 163 / Gmail / Outlook / 企业邮箱可视化直连",
+      "theme": "amber",
+      "decor": [
+        {
+          "id": "kyoto_postbox",
+          "slotX": 0,
+          "slotZ": 0,
+          "rot": 0
+        },
+        {
+          "id": "nordic_bench",
+          "slotX": 2,
+          "slotZ": 0,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "email",
+        "provider": "qq",
+        "host": "imap.qq.com",
+        "port": 993,
+        "user": "",
+        "limit": 18
+      },
+      "items": []
+    },
+    {
+      "id": "active_focus",
+      "gx": 0,
+      "gz": 1,
+      "configured": true,
+      "name": "进行中",
+      "en": "ACTIVE FOCUS",
+      "sub": "标注截止时间，临近 30 分钟自动亮起红色警告",
+      "theme": "meadow",
+      "decor": [
+        {
+          "id": "nordic_tree",
+          "slotX": 0,
+          "slotZ": 0,
+          "rot": 0
+        },
+        {
+          "id": "kyoto_lantern",
+          "slotX": 3,
+          "slotZ": 0,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "tasks"
+      },
+      "items": []
+    },
+    {
+      "id": "todo_list",
+      "gx": 1,
+      "gz": 1,
+      "configured": true,
+      "name": "待办事项",
+      "en": "TODO LIST",
+      "sub": "每日待办打卡，完成时放飞纸鹤并赚取云币",
+      "theme": "celadon",
+      "decor": [
+        {
+          "id": "kyoto_pool",
+          "slotX": 3,
+          "slotZ": 0,
+          "rot": 0
+        },
+        {
+          "id": "kyoto_crane",
+          "slotX": 3,
+          "slotZ": 1,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "todos"
+      },
+      "items": []
+    },
+    {
+      "id": "isl_1796722140798",
+      "gx": 2,
+      "gz": 1,
+      "configured": false,
+      "name": "新冒出的地",
+      "en": "CLICK TO SETUP",
+      "sub": "点击右侧按钮为这块地命名、挑世界家具并连接邮箱或 MCP",
+      "theme": "sandstone",
+      "decor": [
+        {
+          "id": "nordic_tree",
+          "slotX": 0,
+          "slotZ": 0,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "todos"
+      },
+      "items": [],
+      "lastSyncedAt": null
+    },
+    {
+      "id": "isl_1796722190515",
+      "gx": 2,
+      "gz": 0,
+      "configured": false,
+      "name": "新冒出的地",
+      "en": "CLICK TO SETUP",
+      "sub": "点击右侧按钮为这块地命名、挑世界家具并连接邮箱或 MCP",
+      "theme": "sandstone",
+      "decor": [
+        {
+          "id": "nordic_tree",
+          "slotX": 0,
+          "slotZ": 0,
+          "rot": 0
+        }
+      ],
+      "connector": {
+        "type": "todos"
+      },
+      "items": [],
+      "lastSyncedAt": null
+    }
+  ]
+}

@@ -1,0 +1,3456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>云端空岛工作台 · Skyward Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e9ed4'/%3E%3Cpath d='M22.5 22H11a5.5 5.5 0 1 1 5.3-7h1.4a3.5 3.5 0 1 1 0 7Z' fill='%23fffdf8'/%3E%3C/svg%3E" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #bfd9ee;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: #1b2834;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    .glass {
+      background: rgba(252, 251, 248, 0.89);
+      backdrop-filter: blur(22px) saturate(1.12);
+      -webkit-backdrop-filter: blur(22px) saturate(1.12);
+      border: 1px solid rgba(27, 40, 52, 0.09);
+      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(31, 52, 74, 0.10), 0 1px 3px rgba(31, 52, 74, 0.05);
+    }
+
+    /* Top-Left Minimal Bar + Progression Pill */
+    #top-left {
+      position: fixed; top: 18px; left: 20px; z-index: 24;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    #brand {
+      padding: 9px 15px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: 8px;
+      background: linear-gradient(145deg, #5a9bd2, #7bc2ad);
+      display: grid; place-items: center;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.55);
+    }
+    .brand-mark svg { width: 14px; height: 14px; color: #fffdf8; }
+    .brand-text h1 {
+      font-size: 13.5px; font-weight: 650; color: #192530; letter-spacing: 0.02em;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .brand-text h1 span {
+      font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+      color: #778a9b; text-transform: uppercase;
+    }
+    .brand-text p {
+      font-size: 11px; color: #677b8d; margin-top: 1px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: #47a675;
+      box-shadow: 0 0 0 3px rgba(71, 166, 117, 0.16);
+    }
+
+    #prog-pill {
+      padding: 8px 13px; cursor: pointer;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 12px; font-weight: 630; color: #1f2e3b;
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    #prog-pill:hover { transform: translateY(-1px); background: rgba(255,255,255,0.96); }
+    .p-stat { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+    .p-sep { color: rgba(27,40,52,0.22); font-weight: 400; }
+    .coin-ic {
+      display: inline-grid; place-items: center;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: linear-gradient(145deg, #f8d264, #df9c2c);
+      color: #fffdf4; font-size: 9.5px; font-weight: 800; line-height: 1;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 1px 3px rgba(196, 132, 24, 0.28);
+      flex-shrink: 0;
+    }
+
+    /* Achievements Popover */
+    #ach-popover {
+      position: fixed; top: 76px; left: 20px; z-index: 38;
+      width: min(370px, calc(100vw - 40px));
+      padding: 14px 16px;
+      display: none; flex-direction: column; gap: 10px;
+      max-height: calc(100vh - 150px); overflow-y: auto;
+    }
+    #ach-popover.open { display: flex; }
+    .ach-head { display: flex; align-items: center; justify-content: space-between; }
+    .ach-head h2 { font-size: 14px; font-weight: 680; color: #16222c; }
+    .ach-guide {
+      font-size: 11.2px; color: #4d6274; line-height: 1.55;
+      background: rgba(27,40,52,0.045); padding: 8px 10px; border-radius: 10px;
+    }
+    .ach-card {
+      padding: 9px 11px; border-radius: 11px;
+      background: rgba(255,255,255,0.82); border: 1px solid rgba(27,40,52,0.08);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .ach-card.done {
+      background: linear-gradient(135deg, rgba(255,248,225,0.92), rgba(255,253,247,0.92));
+      border-color: rgba(217, 165, 58, 0.42);
+    }
+    .ach-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ach-name { font-size: 12.5px; font-weight: 660; color: #1a2733; }
+    .ach-badge {
+      font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 999px;
+      background: rgba(27,40,52,0.07); color: #54687a;
+    }
+    .ach-card.done .ach-badge { background: #d99b38; color: #fffdf8; }
+    .ach-desc { font-size: 11.3px; color: #5b6e80; }
+    .ach-reward { font-size: 11px; color: #2c7a4d; font-weight: 580; }
+
+    /* Floating Celebration Toast Stack */
+    #toast-stack {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 7px;
+      pointer-events: none;
+    }
+    .toast-item {
+      padding: 8px 16px; border-radius: 999px;
+      background: rgba(255, 253, 247, 0.96);
+      border: 1.5px solid rgba(27, 40, 52, 0.10);
+      box-shadow: 0 10px 26px rgba(31, 52, 74, 0.14);
+      font-size: 12.5px; font-weight: 630; color: #1b2834;
+      display: flex; align-items: center; gap: 7px;
+      animation: toastPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .toast-item.gold {
+      background: linear-gradient(135deg, #fff9e6, #fffdf6);
+      border-color: rgba(217, 155, 56, 0.55); color: #7a4e08;
+    }
+    .toast-item.warn {
+      background: #fff5f3; border-color: rgba(217, 75, 61, 0.35); color: #a63226;
+    }
+    @keyframes toastPop {
+      from { opacity: 0; transform: translateY(-10px) scale(0.95); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* 3D-Projected Island Pills & Flurry Hover Hint */
+    #tile-labels {
+      position: fixed; inset: 0; pointer-events: none; z-index: 10; overflow: hidden;
+    }
+    .t-pill {
+      position: absolute; transform: translate(-50%, -100%);
+      padding: 5px 12px; border-radius: 999px;
+      background: rgba(253, 252, 249, 0.87);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(27, 40, 52, 0.10);
+      font-size: 11.5px; font-weight: 600; color: #243442;
+      display: flex; align-items: center; gap: 6px;
+      box-shadow: 0 6px 18px rgba(31, 52, 74, 0.08);
+      transition: transform 0.25s ease, background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+      white-space: nowrap;
+    }
+    .t-pill.active {
+      background: #1c2a36; color: #fbfaf7; border-color: #1c2a36;
+      transform: translate(-50%, -115%) scale(1.04);
+    }
+    .t-pill.urgent {
+      background: #d94b3d; color: #fffdf9; border-color: #c73c2f;
+      animation: urgentPillPulse 1.8s ease-in-out infinite;
+    }
+    .t-pill.urgent .dot { background: #fff5e6 !important; }
+    @keyframes urgentPillPulse {
+      0%, 100% { box-shadow: 0 8px 22px rgba(217, 75, 61, 0.32), 0 0 0 2px rgba(217, 75, 61, 0.22); }
+      50% { box-shadow: 0 8px 26px rgba(217, 75, 61, 0.45), 0 0 0 7px rgba(217, 75, 61, 0.12); }
+    }
+    .t-pill::after {
+      content: ""; position: absolute; left: 50%; bottom: -10px;
+      width: 1px; height: 10px; background: rgba(27, 40, 52, 0.22);
+    }
+    .t-pill.below { transform: translate(-50%, 14px); }
+    .t-pill.below.active { transform: translate(-50%, 10px) scale(1.04); }
+    .t-pill.below::after { bottom: auto; top: -10px; }
+    .t-pill .dot { width: 7px; height: 7px; border-radius: 50%; }
+    .t-pill .num { font-size: 10.5px; font-weight: 650; opacity: 0.78; font-variant-numeric: tabular-nums; }
+
+    #flurry-hover-tip {
+      position: fixed; z-index: 18; pointer-events: none;
+      transform: translate(-50%, -100%);
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(255, 250, 245, 0.94); border: 1.5px solid #f2b8c4;
+      color: #a8425e; font-size: 11px; font-weight: 650;
+      box-shadow: 0 6px 16px rgba(176, 86, 112, 0.16);
+      opacity: 0; transition: opacity 0.18s ease;
+      white-space: nowrap;
+    }
+    #flurry-hover-tip.show { opacity: 1; }
+
+    /* ==============================================================
+       Animal Crossing Feather-Light Floating Speech Bubble for 雪美 (Flurry)
+       ============================================================== */
+    #flurry-bubble {
+      position: fixed; z-index: 42;
+      width: min(338px, calc(100vw - 28px));
+      background: #fffdf7;
+      border: 2.5px solid #f0dfd0;
+      border-radius: 22px;
+      box-shadow: 0 18px 42px rgba(46, 58, 72, 0.18), 0 2px 6px rgba(185, 115, 95, 0.08);
+      padding: 18px 16px 13px;
+      transform: translate(-50%, -100%) scale(0.90);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: text;
+    }
+    #flurry-bubble.open {
+      opacity: 1; pointer-events: auto;
+      transform: translate(-50%, -100%) scale(1);
+    }
+    #flurry-bubble::after {
+      content: ""; position: absolute; left: 50%; bottom: -11px;
+      transform: translateX(-50%) rotate(45deg);
+      width: 18px; height: 18px;
+      background: #fffdf7;
+      border-right: 2.5px solid #f0dfd0;
+      border-bottom: 2.5px solid #f0dfd0;
+      border-bottom-right-radius: 4px;
+    }
+    .fb-nametag {
+      position: absolute; top: -15px; left: 16px;
+      background: linear-gradient(135deg, #f38896, #e86f82);
+      color: #fffdf9; font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em;
+      padding: 3.5px 12px; border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(232, 111, 130, 0.32);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .fb-top-right {
+      position: absolute; top: -13px; right: 12px;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .fb-mood-chip {
+      background: #fff8ed; border: 1.5px solid #efd8bd; color: #8c5a2b;
+      font-size: 10.5px; font-weight: 660; padding: 2px 8px; border-radius: 999px;
+    }
+    .fb-mini-btn {
+      border: 1.5px solid #ead8c7; background: #fffdf8; color: #5d4a3d;
+      height: 24px; padding: 0 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 650; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 3px;
+      transition: all 0.15s ease;
+    }
+    .fb-mini-btn:hover { background: #fff; border-color: #d99b82; color: #2b1f18; }
+    .fb-mini-btn.active { background: #1c2a36; color: #fff; border-color: #1c2a36; }
+
+    .fb-speech {
+      font-size: 13.5px; line-height: 1.62; color: #40322b; font-weight: 520;
+      min-height: 44px; max-height: 116px; overflow-y: auto;
+      padding: 2px 2px 6px;
+      scrollbar-width: thin;
+    }
+    .fb-cursor {
+      display: inline-block; width: 6px; height: 13px; margin-left: 3px;
+      background: #eb7a8c; border-radius: 2px; vertical-align: -2px;
+      animation: fbBlink 0.7s step-end infinite;
+    }
+    @keyframes fbBlink { 50% { opacity: 0; } }
+
+    .fb-actions {
+      display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px;
+    }
+    .fb-act-chip {
+      font-size: 11px; font-weight: 620; color: #1f613b;
+      background: rgba(44, 122, 77, 0.12); padding: 2.5px 9px; border-radius: 999px;
+    }
+
+    .fb-input-row {
+      display: flex; align-items: center; gap: 6px;
+      background: #f9f3ea; border: 1.5px solid #eadbce;
+      border-radius: 999px; padding: 4px 5px 4px 12px;
+      transition: border-color 0.16s ease;
+    }
+    .fb-input-row:focus-within { border-color: #e88495; background: #fff; }
+    .fb-input-row input {
+      flex: 1; min-width: 0; border: none; background: transparent;
+      font-size: 12.5px; color: #2f231d; outline: none; font-family: inherit;
+    }
+    .fb-send-btn {
+      width: 28px; height: 28px; border-radius: 50%; border: none;
+      background: linear-gradient(135deg, #f08291, #df687b); color: #fff;
+      font-size: 12px; cursor: pointer; display: grid; place-items: center;
+      flex-shrink: 0; transition: transform 0.14s ease;
+    }
+    .fb-send-btn:hover { transform: scale(1.06); }
+    .fb-send-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    /* Inline API Config view inside Flurry's cute bubble */
+    .fb-cfg { display: none; flex-direction: column; gap: 7px; padding-top: 2px; }
+    .fb-cfg.show { display: flex; }
+    .fb-cfg-title { font-size: 11.5px; font-weight: 680; color: #5b473b; }
+    .fb-cfg-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .fb-cfg-pill {
+      border: 1px solid #e5d5c6; background: #fff; color: #524136;
+      padding: 2.5px 8px; border-radius: 999px; font-size: 10.8px; font-weight: 620; cursor: pointer;
+    }
+    .fb-cfg-pill.active { background: #e86f82; color: #fff; border-color: #e86f82; }
+    .fb-cfg input {
+      width: 100%; border: 1px solid #e3d3c4; background: #fff;
+      border-radius: 9px; padding: 5.5px 9px; font-size: 11.8px; color: #2b211b; outline: none; font-family: inherit;
+    }
+    .fb-cfg input:focus { border-color: #e88495; }
+    .fb-cfg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .fb-cfg-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+    .fb-cfg-status { font-size: 10.8px; color: #7a6558; }
+
+    /* Right Floating Editorial Drawer */
+    #panel {
+      position: fixed; top: 18px; right: 20px; bottom: 84px; z-index: 25;
+      width: min(404px, calc(100vw - 40px));
+      display: flex; flex-direction: column;
+      transform: translateX(28px); opacity: 0; pointer-events: none;
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+      overflow: hidden;
+    }
+    #panel.visible { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    .panel-head {
+      padding: 15px 17px 12px;
+      border-bottom: 1px solid rgba(27, 40, 52, 0.07);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+    .panel-kicker {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 10.5px; font-weight: 680; letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 2.5px 8px; border-radius: 999px; margin-bottom: 5px;
+    }
+    .panel-title { font-size: 16.5px; font-weight: 680; color: #16222c; letter-spacing: -0.01em; }
+    .panel-sub { font-size: 11.8px; color: #617485; margin-top: 3px; line-height: 1.45; }
+    .head-btns { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .head-icon {
+      border: 1px solid rgba(27, 40, 52, 0.10); background: rgba(255,255,255,0.8);
+      color: #34485a; height: 28px; padding: 0 9px; border-radius: 9px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11.5px; font-weight: 600; transition: all 0.16s ease; white-space: nowrap;
+    }
+    .head-icon:hover { background: #fff; border-color: rgba(27, 40, 52, 0.25); color: #16222c; }
+    .head-icon.syncing { opacity: 0.65; pointer-events: none; }
+
+    .panel-body {
+      flex: 1; overflow-y: auto; padding: 12px 14px 16px;
+      display: flex; flex-direction: column; gap: 9px;
+      scrollbar-width: thin; scrollbar-color: rgba(27, 40, 52, 0.16) transparent;
+    }
+    .sync-banner {
+      font-size: 11.5px; padding: 7px 11px; border-radius: 10px;
+      background: rgba(27, 40, 52, 0.05); color: #475b6d; line-height: 1.5;
+    }
+    .sync-banner.err { background: rgba(217, 75, 61, 0.11); color: #b53428; }
+    .sync-banner.ok { background: rgba(44, 122, 77, 0.11); color: #1f613b; }
+
+    .empty-box {
+      margin: auto 4px; padding: 24px 16px; text-align: center;
+      border-radius: 14px; border: 1px dashed rgba(27, 40, 52, 0.16);
+      background: rgba(255, 255, 255, 0.48);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .empty-box p { font-size: 12.5px; color: #5b6e80; line-height: 1.65; }
+
+    .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 4px; }
+    .filter-pills { display: inline-flex; gap: 2px; background: rgba(27, 40, 52, 0.06); padding: 2px; border-radius: 9px; }
+    .f-pill {
+      border: none; background: transparent; cursor: pointer;
+      padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; color: #54687a;
+      transition: all 0.16s ease;
+    }
+    .f-pill.active { background: #fff; color: #192530; box-shadow: 0 1px 3px rgba(27, 40, 52, 0.10); }
+
+    .item-card {
+      background: rgba(255, 255, 255, 0.84);
+      border: 1px solid rgba(27, 40, 52, 0.08);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 6px;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.16s ease;
+    }
+    .item-card:hover { background: rgba(255,255,255,0.97); border-color: rgba(27, 40, 52, 0.18); transform: translateY(-1px); }
+    .item-card.done { opacity: 0.62; background: rgba(244, 247, 245, 0.65); }
+    .item-card.done .item-title { text-decoration: line-through; color: #6d7f76; }
+    .item-card.read { opacity: 0.56; background: rgba(246, 247, 248, 0.62); }
+    .item-card.read .item-title { color: #5d6f7e; }
+    .item-card.urgent-ev {
+      border-color: rgba(217, 75, 61, 0.44);
+      background: linear-gradient(135deg, rgba(255, 246, 244, 0.96), rgba(255, 253, 250, 0.92));
+      box-shadow: 0 4px 16px rgba(217, 75, 61, 0.10);
+    }
+    .item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .item-meta { font-size: 11px; font-weight: 600; color: #66798b; font-variant-numeric: tabular-nums; }
+    .item-heat { font-size: 11px; font-weight: 650; color: #b54a6e; background: rgba(181,74,110,0.10); padding: 1.5px 7px; border-radius: 999px; }
+    .urgent-chip { font-size: 10.5px; font-weight: 680; color: #c73c2f; background: rgba(217,75,61,0.13); padding: 2px 8px; border-radius: 999px; }
+    .item-title { font-size: 13.5px; font-weight: 620; color: #182530; line-height: 1.45; word-break: break-word; }
+    .item-note { font-size: 12px; color: #536678; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+
+    .prog-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+    .prog-track { flex: 1; height: 5px; border-radius: 99px; background: rgba(27,40,52,0.09); overflow: hidden; }
+    .prog-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5da87e, #36845f); transition: width 0.25s ease; }
+    .prog-val { font-size: 11px; font-weight: 650; color: #2d7453; font-variant-numeric: tabular-nums; }
+
+    .item-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+    .mini-btn {
+      border: 1px solid rgba(27, 40, 52, 0.12); background: rgba(255, 255, 255, 0.90);
+      color: #2b3e4f; padding: 4.5px 9px; border-radius: 8px;
+      font-size: 11.5px; font-weight: 550; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .mini-btn:hover { background: #fff; border-color: rgba(27, 40, 52, 0.28); }
+    .mini-btn.primary { background: #1c2a36; color: #fbfaf7; border-color: #1c2a36; }
+    .mini-btn.primary:hover { background: #2d4254; }
+    .time-inline {
+      border: 1px solid rgba(27, 40, 52, 0.14); background: rgba(255,255,255,0.92);
+      border-radius: 8px; padding: 3px 6px; font-size: 11px; color: #2b3e4f; outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .panel-foot {
+      padding: 10px 14px 12px; border-top: 1px solid rgba(27, 40, 52, 0.07);
+      display: flex; gap: 7px; background: rgba(252, 251, 248, 0.72);
+    }
+    .panel-foot input {
+      flex: 1; min-width: 0; border: 1px solid rgba(27, 40, 52, 0.14);
+      background: rgba(255, 255, 255, 0.94); border-radius: 10px;
+      padding: 7px 11px; font-size: 12.5px; color: #16222c; outline: none;
+    }
+    .panel-foot input[type="time"] { flex: 0 0 auto; width: 92px; padding: 7px 6px; font-size: 12px; }
+    .panel-foot input:focus { border-color: #4f8ec4; }
+    .panel-foot button {
+      border: none; background: #1c2a36; color: #fbfaf7; padding: 0 13px;
+      border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+
+    /* Bottom Full-Width Home-Decorator Studio Dock (NO blur over 3D world!) */
+    #studio-dock {
+      position: fixed; left: 16px; right: 16px; bottom: 14px; z-index: 45;
+      height: 266px;
+      display: flex; flex-direction: column; overflow: hidden;
+      transform: translateY(300px); opacity: 0; pointer-events: none;
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+    #studio-dock.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    body.dock-open #hint-bar, body.dock-open #corner-tools {
+      opacity: 0; pointer-events: none; transform: translateY(16px);
+    }
+    #hint-bar, #corner-tools { transition: opacity 0.22s ease, transform 0.22s ease; }
+
+    .dock-header {
+      padding: 8px 16px;
+      border-bottom: 1px solid rgba(27, 40, 52, 0.08);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: rgba(255, 254, 251, 0.72);
+      flex-shrink: 0;
+    }
+    .dock-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .dock-title { font-size: 13.5px; font-weight: 680; color: #16222c; white-space: nowrap; }
+    .dock-tabs {
+      display: inline-flex; gap: 3px;
+      background: rgba(27, 40, 52, 0.06); padding: 3px; border-radius: 11px;
+    }
+    .dock-tab {
+      border: none; background: transparent; cursor: pointer;
+      padding: 5px 14px; border-radius: 8px;
+      font-size: 12px; font-weight: 620; color: #4c6072;
+      transition: all 0.16s ease; white-space: nowrap;
+    }
+    .dock-tab:hover { color: #16222c; }
+    .dock-tab.active { background: #1c2a36; color: #fbfaf7; box-shadow: 0 2px 8px rgba(28, 42, 54, 0.18); }
+    .dock-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .dock-status { font-size: 11.5px; color: #4d6274; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dock-status.ok { color: #1f613b; }
+    .dock-status.err { color: #c73c2f; }
+
+    .dock-body { flex: 1; padding: 10px 16px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+    .dock-pane { display: none; height: 100%; }
+    .dock-pane.active { display: flex; flex-direction: column; gap: 8px; }
+
+    .cfg-grid { display: grid; grid-template-columns: 1.1fr 0.9fr 1.6fr; gap: 10px; align-items: end; }
+    .field-grp { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field-lbl { font-size: 11px; font-weight: 650; color: #4f6375; }
+    .field-hint { font-size: 11px; color: #6c7f91; line-height: 1.4; }
+    .m-input, .m-select {
+      width: 100%; border: 1px solid rgba(27, 40, 52, 0.15);
+      background: rgba(255, 255, 255, 0.95); border-radius: 9px;
+      padding: 6px 10px; font-size: 12.2px; color: #16222c; outline: none; font-family: inherit;
+    }
+    .m-input:focus, .m-select:focus { border-color: #4f8ec4; }
+
+    .swatch-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .swatch {
+      border: 2px solid transparent; border-radius: 9px; padding: 4.5px 10px;
+      font-size: 11.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.88); color: #243442; transition: all 0.15s ease;
+    }
+    .swatch .sw-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12); }
+    .swatch.active { border-color: #1c2a36; background: #fff; box-shadow: 0 2px 8px rgba(27,40,52,0.12); }
+
+    /* Tab 2: Service Connection */
+    .svc-layout { display: grid; grid-template-columns: 158px 1fr; gap: 14px; height: 100%; align-items: start; }
+    .svc-sidebar { display: flex; flex-direction: column; gap: 5px; }
+    .conn-tab {
+      border: 1px solid rgba(27, 40, 52, 0.12); border-radius: 9px;
+      padding: 6px 10px; cursor: pointer; background: rgba(255,255,255,0.75); color: #3d5163;
+      font-size: 11.8px; font-weight: 600; transition: all 0.15s ease;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .conn-tab.active { background: #1c2a36; color: #fbfaf7; border-color: #1c2a36; }
+    .conn-box {
+      padding: 10px 13px; border-radius: 12px;
+      background: rgba(27, 40, 52, 0.04); border: 1px solid rgba(27, 40, 52, 0.08);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .svc-row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .svc-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tool-list { display: flex; gap: 5px; flex-wrap: wrap; max-height: 48px; overflow-y: auto; }
+    .toggle-chip {
+      border: 1px solid rgba(27, 40, 52, 0.14); border-radius: 8px;
+      padding: 4px 9px; font-size: 11.5px; font-weight: 550; cursor: pointer;
+      background: rgba(255,255,255,0.82); color: #3d5163; transition: all 0.15s ease;
+    }
+    .toggle-chip:hover, .toggle-chip.active { background: #1c2a36; color: #fff; }
+    .adv-details { margin-top: 2px; border-top: 1px dashed rgba(27, 40, 52, 0.12); padding-top: 6px; }
+    .adv-details summary { font-size: 11px; font-weight: 600; color: #677b8d; cursor: pointer; user-select: none; list-style: none; }
+    .adv-details summary::-webkit-details-marker { display: none; }
+    .adv-details[open] summary { color: #1c2a36; margin-bottom: 6px; }
+    .prov-pills { display: flex; gap: 5px; flex-wrap: wrap; }
+    .prov-pill {
+      border: 1px solid rgba(27, 40, 52, 0.14); background: rgba(255,255,255,0.88);
+      color: #2d4052; padding: 4px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+    }
+    .prov-pill:hover { background: #fff; border-color: rgba(27,40,52,0.28); }
+    .prov-pill.active { background: #1c2a36; color: #fbfaf7; border-color: #1c2a36; }
+
+    /* Tab 3: Phase 1 World Furniture Catalog + 4x4 Free Grid Pad! */
+    .decor-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
+    .cat-pills { display: flex; gap: 5px; flex-wrap: wrap; }
+    .cat-pill {
+      border: 1px solid rgba(27, 40, 52, 0.12); background: rgba(255,255,255,0.78);
+      color: #465a6c; padding: 4px 11px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+    }
+    .cat-pill.active { background: #1c2a36; color: #fbfaf7; border-color: #1c2a36; }
+
+    .decor-split { display: flex; gap: 14px; flex: 1; min-height: 0; align-items: stretch; }
+    .decor-shelf {
+      flex: 1; min-width: 0;
+      display: flex; gap: 9px; overflow-x: auto; overflow-y: hidden;
+      padding: 4px 2px 6px; align-items: stretch;
+      scrollbar-width: thin; scrollbar-color: rgba(27, 40, 52, 0.18) transparent;
+    }
+    .decor-card {
+      flex: 0 0 112px;
+      border: 1.5px solid rgba(27, 40, 52, 0.10);
+      background: rgba(255, 255, 255, 0.88);
+      border-radius: 13px; padding: 8px 7px 7px;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px;
+      cursor: pointer; position: relative;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .decor-card:hover { transform: translateY(-2px); background: #fff; border-color: rgba(27, 40, 52, 0.25); box-shadow: 0 6px 14px rgba(31,52,74,0.09); }
+    .decor-card.placed {
+      border-color: #2c7a4d; background: linear-gradient(180deg, rgba(236, 250, 240, 0.96), #ffffff);
+    }
+    .decor-card.selected {
+      border-color: #3f7ec2; box-shadow: 0 0 0 2.5px rgba(63, 126, 194, 0.24);
+    }
+    .decor-card.locked {
+      background: rgba(242, 244, 247, 0.72); border-style: dashed; border-color: rgba(27, 40, 52, 0.18);
+    }
+    .decor-card.locked .d-icon { filter: grayscale(0.65) opacity(0.75); }
+    .decor-card.locked-ach {
+      background: linear-gradient(180deg, rgba(255, 249, 232, 0.80), rgba(252, 250, 244, 0.86));
+      border-color: rgba(217, 155, 56, 0.40);
+    }
+    .decor-card .d-badge {
+      position: absolute; top: 5px; right: 5px;
+      padding: 1px 5px; border-radius: 999px;
+      font-size: 9.5px; font-weight: 700;
+      background: #2c7a4d; color: #fff; display: none;
+    }
+    .decor-card.placed .d-badge { display: inline-block; }
+    .decor-card .d-icon {
+      width: 42px; height: 42px; border-radius: 11px;
+      display: grid; place-items: center; font-size: 22px;
+      background: rgba(27, 40, 52, 0.045);
+    }
+    .decor-card .d-name { font-size: 11.6px; font-weight: 650; color: #1b2834; text-align: center; white-space: nowrap; }
+    .decor-card .d-tag {
+      font-size: 10px; font-weight: 600; color: #677b8d;
+      padding: 1.5px 6px; border-radius: 999px; background: rgba(27,40,52,0.05);
+      white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    }
+    .decor-card.locked .d-tag { background: rgba(230, 165, 50, 0.16); color: #8c5a0a; }
+    .decor-card.locked-ach .d-tag { background: rgba(217, 145, 45, 0.22); color: #8a5005; }
+
+    /* 4x4 Free Placement Micro-Grid Pad */
+    .grid-pad-wrap {
+      flex: 0 0 218px;
+      background: rgba(27, 40, 52, 0.045);
+      border: 1px solid rgba(27, 40, 52, 0.09);
+      border-radius: 13px; padding: 8px 10px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .micro-grid {
+      display: grid; grid-template-columns: repeat(4, 28px); grid-template-rows: repeat(4, 28px);
+      gap: 3px; flex-shrink: 0;
+    }
+    .mg-cell {
+      border: 1px solid rgba(27, 40, 52, 0.14); border-radius: 6px;
+      background: rgba(255, 255, 255, 0.78);
+      display: grid; place-items: center; font-size: 14px; cursor: pointer;
+      transition: all 0.13s ease;
+    }
+    .mg-cell:hover { background: #fff; border-color: #4f8ec4; transform: scale(1.06); }
+    .mg-cell.occ { background: rgba(232, 247, 238, 0.95); border-color: rgba(44, 122, 77, 0.42); }
+    .mg-cell.sel { background: #1c2a36; border-color: #1c2a36; box-shadow: 0 0 0 2px rgba(63,126,194,0.35); }
+    .grid-pad-ctrl {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px;
+    }
+    .gpc-title { font-size: 11px; font-weight: 680; color: #1b2834; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gpc-sub { font-size: 10px; color: #677b8d; line-height: 1.35; }
+    .gpc-btn {
+      border: 1px solid rgba(27, 40, 52, 0.15); background: #fff; color: #243442;
+      border-radius: 7px; padding: 4px 7px; font-size: 10.8px; font-weight: 620; cursor: pointer;
+      text-align: center;
+    }
+    .gpc-btn:hover { background: #f2f6fa; }
+    .gpc-btn.danger { color: #c73c2f; border-color: rgba(217,75,61,0.28); }
+    .gpc-btn:disabled { opacity: 0.4; cursor: default; }
+
+    .btn-danger {
+      border: 1px solid rgba(217, 75, 61, 0.28); background: rgba(217, 75, 61, 0.08);
+      color: #c73c2f; padding: 5.5px 11px; border-radius: 9px; font-size: 11.8px; font-weight: 600; cursor: pointer;
+    }
+    .btn-danger:hover { background: rgba(217, 75, 61, 0.16); }
+    .btn-sec {
+      border: 1px solid rgba(27, 40, 52, 0.16); background: #fff; color: #243442;
+      padding: 5.5px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-pri {
+      border: none; background: #1c2a36; color: #fbfaf7;
+      padding: 6px 14px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-pri:hover { background: #2d4254; }
+    .btn-accent {
+      border: none; background: #2c7a4d; color: #fffdf9;
+      padding: 6px 14px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-accent:hover { background: #23633e; }
+
+    /* Quiet Bottom Controls */
+    #hint-bar {
+      position: fixed; bottom: 18px; left: 20px; z-index: 15;
+      padding: 8px 13px; font-size: 11.5px; color: #4f6375;
+      display: flex; align-items: center; gap: 9px;
+    }
+    .kbd-grp { display: inline-flex; align-items: center; gap: 3px; }
+    kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px;
+      background: rgba(255, 255, 255, 0.95); border: 1px solid rgba(27, 40, 52, 0.16);
+      font-family: inherit; font-size: 10.5px; font-weight: 650; color: #1f2e3b;
+      box-shadow: 0 1px 0 rgba(27, 40, 52, 0.12);
+    }
+    #corner-tools {
+      position: fixed; bottom: 18px; right: 20px; z-index: 20;
+      padding: 6px 8px; display: flex; align-items: center; gap: 5px;
+    }
+    .light-switch {
+      display: flex; align-items: center; gap: 2px;
+      background: rgba(27, 40, 52, 0.06); padding: 2px; border-radius: 10px;
+    }
+    .light-btn {
+      border: none; background: transparent; cursor: pointer;
+      padding: 5px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 550; color: #526678;
+      white-space: nowrap; transition: all 0.18s ease;
+    }
+    .light-btn.active { background: #fff; color: #192530; box-shadow: 0 1px 4px rgba(27, 40, 52, 0.10); }
+    .icon-btn {
+      border: none; background: transparent; cursor: pointer;
+      padding: 5px 9px; border-radius: 9px; font-size: 11.5px; font-weight: 550; color: #475b6d;
+      white-space: nowrap;
+    }
+    .icon-btn:hover { background: rgba(27, 40, 52, 0.07); color: #16222c; }
+
+    @media (max-width: 900px) {
+      #hint-bar { display: none; }
+      #panel { width: calc(100vw - 32px); right: 16px; top: auto; bottom: 78px; max-height: 52vh; }
+      .grid-pad-wrap { display: none; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="tile-labels"></div>
+  <div id="flurry-hover-tip">双击找雪美聊聊天 ✿</div>
+  <div id="toast-stack"></div>
+
+  <!-- Minimal Top-Left Brand + Cloud Bells & Collection HUD -->
+  <div id="top-left">
+    <div id="brand" class="glass">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>云端空岛 <span>Skyward Studio</span></h1>
+        <p><span class="live-dot"></span><span id="acct-sub">悬停空岛四周点 ＋ 扩建 · 双击雪美开启 AI 对话</span></p>
+      </div>
+    </div>
+
+    <div id="prog-pill" class="glass" title="点击查看云币获取方式与成就解锁进度">
+      <span class="p-stat"><span class="coin-ic">★</span><span id="hud-bells">60</span></span>
+      <span class="p-sep">·</span>
+      <span class="p-stat">🏡 图鉴 <span id="hud-unlocked">8/33</span></span>
+      <span class="p-sep">·</span>
+      <span class="p-stat">🏆 <span id="hud-ach">0/5</span></span>
+    </div>
+  </div>
+
+  <!-- Achievements & Cloud Bells Popover -->
+  <div id="ach-popover" class="glass">
+    <div class="ach-head">
+      <h2>🏆 成就与云币指南</h2>
+      <button class="head-icon" id="ach-close">×</button>
+    </div>
+    <div class="ach-guide">
+      完成真实工作自动赢取云币解锁世界家具：<br/>
+      ✉️ 邮件已读 <b>+5</b> · 📰 资讯已读 <b>+8</b> · 🍵 待办打卡 <b>+15</b> · 🌿 完成任务 <b>+30</b>（按时守约额外 <b>+25</b>）
+    </div>
+    <div id="ach-list" style="display:flex; flex-direction:column; gap:7px;"></div>
+  </div>
+
+  <!-- Animal Crossing Cute Floating AI Speech Bubble for 雪美 (Flurry) -->
+  <div id="flurry-bubble">
+    <div class="fb-nametag">❄ 雪美</div>
+    <div class="fb-top-right">
+      <span class="fb-mood-chip" id="fb-mood">✿ 开心</span>
+      <button class="fb-mini-btn" id="fb-cfg-toggle" title="填写你的大模型 API Key / URL">⚙ API</button>
+      <button class="fb-mini-btn" id="fb-close" title="结束对话 (Esc)">×</button>
+    </div>
+
+    <!-- Dialogue View -->
+    <div id="fb-chat-view">
+      <div class="fb-speech" id="fb-speech">软绵绵~ 你来找我玩啦！</div>
+      <div class="fb-actions" id="fb-actions"></div>
+      <div class="fb-input-row">
+        <input id="fb-input" placeholder="和雪美说点什么，或让她帮你记待办..." autocomplete="off" />
+        <button class="fb-send-btn" id="fb-send" title="发送 (Enter)">➤</button>
+      </div>
+    </div>
+
+    <!-- Inline API Key Configuration View -->
+    <div class="fb-cfg" id="fb-cfg-view">
+      <div class="fb-cfg-title">选择大模型预设（密钥只保存在你本机）</div>
+      <div class="fb-cfg-pills" id="fb-llm-pills"></div>
+      <input id="fb-cfg-url" placeholder="API Base URL（如 https://api.deepseek.com/v1）" />
+      <div class="fb-cfg-row">
+        <input id="fb-cfg-model" placeholder="模型名（如 deepseek-chat）" />
+        <input id="fb-cfg-key" type="password" placeholder="粘贴你的 API Key" />
+      </div>
+      <input id="fb-cfg-persona" placeholder="可选：额外人设提醒（如：每天鼓励我早点休息）" />
+      <div class="fb-cfg-foot">
+        <span class="fb-cfg-status" id="fb-cfg-status"></span>
+        <div style="display:flex; gap:5px;">
+          <button class="fb-mini-btn" id="fb-cfg-back">返回</button>
+          <button class="fb-mini-btn active" id="fb-cfg-save">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Floating Editorial Drawer -->
+  <aside id="panel" class="glass">
+    <div class="panel-head">
+      <div style="min-width:0;">
+        <div class="panel-kicker" id="p-kicker">ISLAND</div>
+        <div class="panel-title" id="p-title">空岛</div>
+        <div class="panel-sub" id="p-sub"></div>
+      </div>
+      <div class="head-btns">
+        <button class="head-icon" id="p-sync" style="display:none;" title="立即实时同步数据源">↻ 刷新</button>
+        <button class="head-icon" id="p-edit" title="装扮空岛外观、3D 家具与连接源">⚙ 装扮</button>
+        <button class="head-icon" id="p-close" title="收起面板 (Esc)">×</button>
+      </div>
+    </div>
+    <div class="panel-body" id="p-body"></div>
+    <div class="panel-foot" id="p-foot">
+      <input id="p-add-input" placeholder="输入事项，回车添加..." />
+      <input id="p-add-time" type="time" title="可选：标注截止/提醒时间（临近 30 分钟变红警告）" style="display:none;" />
+      <button id="p-add-btn">添加</button>
+    </div>
+  </aside>
+
+  <!-- Bottom Full-Width Home-Decorator Studio Dock (3 Tabs: 空岛配置 / 服务连接 / 3D 装饰) -->
+  <section id="studio-dock" class="glass">
+    <div class="dock-header">
+      <div class="dock-left">
+        <span class="dock-title" id="d-title">装扮空岛</span>
+        <div class="dock-tabs">
+          <button class="dock-tab active" data-dtab="config">空岛配置</button>
+          <button class="dock-tab" data-dtab="service">服务连接</button>
+          <button class="dock-tab" data-dtab="decor">3D 装饰图鉴</button>
+        </div>
+      </div>
+      <div class="dock-actions">
+        <span class="dock-status" id="d-status"></span>
+        <button class="btn-danger" id="m-delete" style="display:none;">删除空岛</button>
+        <button class="btn-accent" id="m-save-sync" style="display:none;">保存并同步</button>
+        <button class="btn-pri" id="m-save">保存生效</button>
+        <button class="btn-sec" id="m-close">收起</button>
+      </div>
+    </div>
+
+    <div class="dock-body">
+      <!-- TAB 1: 空岛配置 -->
+      <div class="dock-pane active" id="pane-config">
+        <div class="cfg-grid">
+          <div class="field-grp">
+            <label class="field-lbl">空岛名称</label>
+            <input class="m-input" id="f-name" placeholder="例如：公司邮箱 / GitHub MCP" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl">英文刻字角标</label>
+            <input class="m-input" id="f-en" placeholder="例如：WORK MAIL" />
+          </div>
+          <div class="field-grp">
+            <label class="field-lbl">一句话说明</label>
+            <input class="m-input" id="f-sub" placeholder="踩上这块空岛时显示的副标题说明" />
+          </div>
+        </div>
+        <div class="field-grp">
+          <label class="field-lbl">陶瓷釉色主题（点一下上方 3D 空岛立刻预览变色）</label>
+          <div class="swatch-row" id="f-themes"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: 服务连接（极简无门槛设计，技术参数默认折叠） -->
+      <div class="dock-pane" id="pane-service">
+        <div class="svc-layout">
+          <div class="svc-sidebar" id="f-conn-tabs">
+            <div class="conn-tab" data-ctype="email">✉️ 连接邮箱</div>
+            <div class="conn-tab" data-ctype="feed">📰 热点资讯</div>
+            <div class="conn-tab" data-ctype="mcp">🔌 接入插件/MCP</div>
+            <div class="conn-tab" data-ctype="tasks">🌿 定时任务</div>
+            <div class="conn-tab" data-ctype="todos">🍵 待办清单</div>
+          </div>
+
+          <div style="min-width:0;">
+            <div id="conn-panel-email" class="conn-box" style="display:none;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div class="prov-pills" id="c-email-pills"></div>
+                <select id="c-email-provider" style="display:none;"></select>
+              </div>
+              <div class="svc-row2">
+                <div class="field-grp"><label class="field-lbl">① 你的邮箱地址</label><input class="m-input" id="c-email-user" placeholder="例如：name@qq.com" /></div>
+                <div class="field-grp"><label class="field-lbl">② 邮箱授权码 / 专用密码（只存你电脑本地）</label><input class="m-input" id="c-email-pass" type="password" placeholder="粘贴授权码，点右上角「保存并同步」即可" /></div>
+              </div>
+              <div class="field-hint" id="c-email-hint"></div>
+              <details class="adv-details" id="c-email-adv">
+                <summary>▸ 高级服务器设置（QQ / 163 / Gmail / 企业邮已自动配好，通常不用改）</summary>
+                <div class="svc-row3">
+                  <div class="field-grp"><label class="field-lbl">IMAP 服务器</label><input class="m-input" id="c-email-host" placeholder="imap.qq.com" /></div>
+                  <div class="field-grp"><label class="field-lbl">SSL 端口</label><input class="m-input" id="c-email-port" type="number" value="993" /></div>
+                  <div class="field-grp"><label class="field-lbl">网页版邮箱链接</label><input class="m-input" id="c-email-webmail" placeholder="https://mail.qq.com/" /></div>
+                </div>
+              </details>
+            </div>
+
+            <div id="conn-panel-feed" class="conn-box" style="display:none;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span class="field-lbl">一键选用：</span>
+                <button type="button" class="prov-pill" data-feed-preset="https://aihot.news/all">🔥 AIHOT 今日 AI 热点</button>
+                <button type="button" class="prov-pill" data-feed-preset="https://hnrss.org/frontpage">🌍 Hacker News 热门</button>
+                <button type="button" class="prov-pill" data-feed-preset="https://www.ruanyifeng.com/blog/atom.xml">📚 阮一峰科技周刊</button>
+              </div>
+              <div class="field-grp">
+                <label class="field-lbl">或直接粘贴任意网站 / RSS 订阅链接</label>
+                <input class="m-input" id="c-feed-url" placeholder="https://aihot.news/all" />
+              </div>
+            </div>
+
+            <div id="conn-panel-mcp" class="conn-box" style="display:none;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <span class="field-lbl">常用模板：</span>
+                <button type="button" class="prov-pill" data-mcp-preset="fs">📁 本地目录</button>
+                <button type="button" class="prov-pill" data-mcp-preset="github">🐙 GitHub 动态</button>
+                <button type="button" class="prov-pill" data-mcp-preset="http">🌐 在线服务 URL</button>
+              </div>
+              <div class="svc-row2">
+                <div class="field-grp" id="c-mcp-cmd-wrap"><label class="field-lbl">插件启动指令</label><input class="m-input" id="c-mcp-cmd" placeholder="例如：npx -y @modelcontextprotocol/server-github" /></div>
+                <div class="field-grp" id="c-mcp-url-wrap" style="display:none;"><label class="field-lbl">在线 MCP 服务地址</label><input class="m-input" id="c-mcp-url" placeholder="https://mcp.example.com/mcp" /></div>
+                <div class="field-grp">
+                  <label class="field-lbl">要执行的功能（点右侧按钮自动列出）</label>
+                  <div style="display:flex; gap:6px;">
+                    <input class="m-input" id="c-mcp-tool" placeholder="自动识别后点选" />
+                    <button type="button" class="btn-sec" id="btn-mcp-discover" style="white-space:nowrap; padding:4px 10px; font-size:11.5px;">🔍 识别功能</button>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="field-hint" id="c-mcp-status">不会配？把仓库交给你的 AI Agent 帮你一键连好</span>
+                <div class="tool-list" id="c-mcp-tools"></div>
+              </div>
+              <details class="adv-details">
+                <summary>▸ 高级选项（切换 HTTP 协议 / 填参数或密钥 Token）</summary>
+                <div class="svc-row3">
+                  <div class="field-grp">
+                    <label class="field-lbl">连接方式</label>
+                    <select class="m-select" id="c-mcp-transport">
+                      <option value="stdio">本地插件命令 (stdio)</option>
+                      <option value="http">在线服务地址 (HTTP)</option>
+                    </select>
+                  </div>
+                  <div class="field-grp"><label class="field-lbl">调用参数（JSON）</label><input class="m-input" id="c-mcp-args" value="{}" /></div>
+                  <div class="field-grp"><label class="field-lbl">密钥/Token（JSON，存本机）</label><input class="m-input" id="c-mcp-secret" placeholder='{"Authorization":"Bearer ..."}' /></div>
+                </div>
+              </details>
+            </div>
+
+            <div id="conn-panel-tasks" class="conn-box" style="display:none;">
+              <div class="field-hint">🌿 <strong>定时红灯任务</strong>：不需要任何配置，直接点右上角「保存生效」即可使用。给任务标上截止时间后，临近 30 分钟方格会自动变红警告提醒你。</div>
+            </div>
+            <div id="conn-panel-todos" class="conn-box" style="display:none;">
+              <div class="field-hint">🍵 <strong>待办清单</strong>：不需要任何配置，直接点右上角「保存生效」即可使用。每完成一条打卡即可赢取 +15 云币并放飞纸鹤。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: 世界风格 3D 家具图鉴 + 4x4 自由摆放格 + 90° 旋转 -->
+      <div class="dock-pane" id="pane-decor">
+        <div class="decor-top">
+          <div class="cat-pills" id="decor-styles"></div>
+          <span class="field-hint" id="decor-summary">★ 60 云币 · 已解锁 8 / 33 件 · 点已解锁家具摆放，再在右侧 4×4 格自由移动/旋转</span>
+        </div>
+        <div class="decor-split">
+          <div class="decor-shelf" id="f-props"></div>
+          <div class="grid-pad-wrap">
+            <div class="micro-grid" id="micro-grid" title="点击空格移动选中家具，点击已有家具选中它"></div>
+            <div class="grid-pad-ctrl">
+              <div class="gpc-title" id="gpc-title">4×4 自由摆放格</div>
+              <div class="gpc-sub" id="gpc-sub">点击左侧已摆家具或格子，点空位移动</div>
+              <button type="button" class="gpc-btn" id="gpc-rotate" disabled>↻ 旋转 90° (R)</button>
+              <button type="button" class="gpc-btn danger" id="gpc-remove" disabled>收回这件家具</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quiet Bottom Controls -->
+  <div id="hint-bar" class="glass">
+    <span class="kbd-grp"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 行走</span>
+    <span>·</span>
+    <span>悬停边缘点 <b>＋</b> 扩建</span>
+    <span>·</span>
+    <span><b>双击雪美</b> 开启 AI 轻对话</span>
+    <span>·</span>
+    <span class="kbd-grp"><kbd>Q</kbd><kbd>E</kbd> 旋视角</span>
+  </div>
+
+  <div id="corner-tools" class="glass">
+    <div class="light-switch" title="三档克制均衡天光">
+      <button class="light-btn active" data-light="noon">晴空</button>
+      <button class="light-btn" data-light="morning">晨雾</button>
+      <button class="light-btn" data-light="golden">柔金</button>
+    </div>
+    <button class="icon-btn" id="btn-flurry-chat" title="立刻找雪美对话（或在 3D 里双击她）">💬 雪美</button>
+    <button class="icon-btn" id="btn-sound" title="开关打字机 / 动森语音 / 风铃音效">音效 · 开</button>
+    <button class="icon-btn" id="btn-reset">居中</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import {
+      WORLD_STYLES,
+      SLOT_COORDS,
+      FURNITURE_CATALOG,
+      CATALOG_MAP,
+      setAvailableFurnitureGlbs,
+      buildFurnitureMesh,
+    } from './furniture.mjs';
+    import {
+      playAnimaleseChar,
+      playFlurryReactionSound,
+      playTypewriterKey,
+      playUnlockFanfare,
+      createFlurryActor,
+    } from './flurry.mjs';
+
+    // ==========================================
+    // 1. Themes, Sound & Global Typewriter Keystroke SFX
+    // ==========================================
+    const THEMES = {
+      sakura:    { label: '樱花粉', tileBg: '#fae0e9', sideCol: '#e59fb7', border: '#d47f9d', accent: '#b84b70', particleCol: '#f29bb8', chipBg: 'rgba(184,75,112,0.14)', chipCol: '#8a2d4e' },
+      amber:     { label: '暖陶橙', tileBg: '#f6e1c4', sideCol: '#d9a96f', border: '#c78f50', accent: '#b8503c', particleCol: '#f0b86b', chipBg: 'rgba(184,80,60,0.14)',  chipCol: '#8c3525' },
+      meadow:    { label: '春草绿', tileBg: '#ceeac9', sideCol: '#81bc85', border: '#5ca367', accent: '#2c7a4d', particleCol: '#8ad492', chipBg: 'rgba(44,122,77,0.14)',  chipCol: '#1d5936' },
+      celadon:   { label: '青瓷蓝', tileBg: '#c8ecea', sideCol: '#74bbb6', border: '#4fa39e', accent: '#1f7470', particleCol: '#7ad4cf', chipBg: 'rgba(31,116,112,0.14)', chipCol: '#14524f' },
+      wisteria:  { label: '雾紫藤', tileBg: '#e9e2f7', sideCol: '#b6a3dc', border: '#957ec4', accent: '#684ea3', particleCol: '#bca7e6', chipBg: 'rgba(104,78,163,0.14)', chipCol: '#4c3680' },
+      sky:       { label: '晴空蓝', tileBg: '#d8ebf9', sideCol: '#8cbbe0', border: '#669cc7', accent: '#2f6ea1', particleCol: '#87c1eb', chipBg: 'rgba(47,110,161,0.14)', chipCol: '#1f5078' },
+      sandstone: { label: '暖砂石', tileBg: '#efe9df', sideCol: '#c7bba8', border: '#a89a84', accent: '#6b5e4c', particleCol: '#d4c7b2', chipBg: 'rgba(107,94,76,0.15)',  chipCol: '#4f4436' },
+    };
+
+    let soundEnabled = true;
+    let audioCtx = null;
+    const NOTES = [523.25, 587.33, 659.25, 783.99, 880.00];
+    function playChime(idx = 0) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const freq = NOTES[Math.abs(idx) % NOTES.length];
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator(), over = audioCtx.createOscillator(), gain = audioCtx.createGain(), g2 = audioCtx.createGain();
+        osc.type = 'sine'; over.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now); over.frequency.setValueAtTime(freq * 2, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.058, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+        g2.gain.setValueAtTime(0.014, now);
+        g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+        osc.connect(gain); over.connect(g2); g2.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); over.start(now); osc.stop(now + 1.0); over.stop(now + 0.42);
+      } catch {}
+    }
+
+    // Tactile Mechanical Typewriter Sound Effects across EVERY text input in the app!
+    let lastTypeSoundAt = 0;
+    const IGNORED_KEYS = new Set(['Shift','Control','Alt','Meta','CapsLock','Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
+    document.addEventListener('keydown', (e) => {
+      if (!soundEnabled) return;
+      const tag = e.target?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+      if (e.target.type === 'time' || e.target.type === 'number') return;
+      if (IGNORED_KEYS.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      const now = performance.now();
+      if (now - lastTypeSoundAt < 26) return;
+      lastTypeSoundAt = now;
+      if (e.key === 'Enter') playTypewriterKey('enter', true);
+      else if (e.key === ' ') playTypewriterKey('space', true);
+      else if (e.key === 'Backspace' || e.key === 'Delete') playTypewriterKey('backspace', true);
+      else playTypewriterKey('char', true);
+    }, true);
+    document.addEventListener('compositionend', (e) => {
+      if (!soundEnabled) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') playTypewriterKey('char', true);
+    }, true);
+
+    // Toast Notification Helper
+    const toastStack = document.getElementById('toast-stack');
+    function showToast(text, kind = '') {
+      const el = document.createElement('div');
+      el.className = 'toast-item' + (kind ? ` ${kind}` : '');
+      el.textContent = text;
+      toastStack.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(-8px)'; }, 2900);
+      setTimeout(() => el.remove(), 3300);
+    }
+
+    // ==========================================
+    // 2. Renderer, 26° Miniature Camera & Balanced Ghibli Sky
+    // ==========================================
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd5e6f4, 0.0076);
+    const camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.2, 260);
+
+    function buildSkyIBL() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(20, 24, 16),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+          fragmentShader: `
+            varying vec3 vP;
+            void main() {
+              float h = normalize(vP).y;
+              vec3 sky = mix(vec3(0.95, 0.94, 0.89), vec3(0.45, 0.72, 0.94), smoothstep(-0.08, 0.75, h));
+              vec3 gnd = vec3(0.58, 0.68, 0.78);
+              gl_FragColor = vec4(h >= 0.0 ? sky : mix(vec3(0.88, 0.92, 0.95), gnd, smoothstep(0.0, -0.65, h)), 1.0);
+            }
+          `
+        })
+      ));
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }
+    scene.environment = buildSkyIBL();
+    scene.environmentIntensity = 0.36;
+
+    const skyUniforms = {
+      time:    { value: 0 },
+      zenith:  { value: new THREE.Color('#4c88c2') },
+      midSky:  { value: new THREE.Color('#91c0e6') },
+      horizon: { value: new THREE.Color('#f7f3ea') },
+      lower:   { value: new THREE.Color('#9ac2e3') },
+      deepMist:{ value: new THREE.Color('#d7e7f4') },
+      cloudCol:{ value: new THREE.Color('#fffdf8') },
+    };
+    scene.add(new THREE.Mesh(
+      new THREE.SphereGeometry(175, 40, 28),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms,
+        vertexShader: `varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.0); }`,
+        fragmentShader: `
+          uniform float time;
+          uniform vec3 zenith, midSky, horizon, lower, deepMist, cloudCol;
+          varying vec3 vW;
+          float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+          float noise(vec2 p){
+            vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+            return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+          }
+          float fbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.04; a*=0.5; } return v; }
+          void main(){
+            vec3 d = normalize(vW); float h = d.y; vec3 col;
+            if (h >= 0.0) {
+              col = mix(horizon, mix(midSky, zenith, smoothstep(0.10, 0.65, h)), smoothstep(0.0, 0.34, h));
+            } else {
+              float tLow = smoothstep(0.0, -0.58, h);
+              col = mix(horizon, mix(lower, deepMist, smoothstep(-0.34, -0.82, h)), tLow);
+              vec2 seaUv = d.xz / (abs(h) + 0.38) * 0.58 + vec2(time * 0.0045, time * 0.0018);
+              float band = smoothstep(0.42, 0.78, fbm(seaUv) * 0.7 + fbm(seaUv * 1.9 - vec2(time * 0.0025, 0.0)) * 0.3);
+              float mask = smoothstep(-0.02, -0.22, h) * smoothstep(-0.92, -0.30, h);
+              col = mix(col, cloudCol, band * mask * 0.58);
+            }
+            if (h > -0.10) {
+              vec2 uv = d.xz / (abs(h) + 0.30) * 0.80 + vec2(time * 0.003, time * 0.0012);
+              float c = smoothstep(0.48, 0.84, fbm(uv));
+              float m = smoothstep(-0.10, 0.16, h) * smoothstep(0.82, 0.20, h);
+              col = mix(col, cloudCol, c * m * 0.45);
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    ));
+
+    const hemiLight = new THREE.HemisphereLight(0xd2eaff, 0x7b96b0, 0.54);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xfff1d4, 2.08);
+    sunLight.position.set(16, 20, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -16; sunLight.shadow.camera.right = 16;
+    sunLight.shadow.camera.top = 16;   sunLight.shadow.camera.bottom = -16;
+    sunLight.shadow.camera.near = 2;   sunLight.shadow.camera.far = 64;
+    sunLight.shadow.bias = -0.0003; sunLight.shadow.normalBias = 0.02; sunLight.shadow.radius = 2.6;
+    scene.add(sunLight);
+    const rimLight = new THREE.DirectionalLight(0xb2d5f5, 0.42);
+    rimLight.position.set(-16, 11, -14);
+    scene.add(rimLight);
+
+    const LIGHT_PRESETS = {
+      noon:    { zenith: '#4c88c2', midSky: '#91c0e6', horizon: '#f7f3ea', lower: '#9ac2e3', deepMist: '#d7e7f4', cloudCol: '#fffdf8', fog: '#d5e6f4', sunCol: '#fff1d4', sunInt: 2.08, sunPos: [16, 20, 12], hemiSky: '#d2eaff', hemiGnd: '#7b96b0', hemiInt: 0.54, rimCol: '#b2d5f5', rimInt: 0.42, exp: 0.96 },
+      morning: { zenith: '#729ec7', midSky: '#b7d2e8', horizon: '#f8f0e7', lower: '#bdd2e5', deepMist: '#e6eaf0', cloudCol: '#fffaf4', fog: '#e4eaf0', sunCol: '#ffe9d2', sunInt: 1.90, sunPos: [18, 15, 10], hemiSky: '#e4effa', hemiGnd: '#92a1b4', hemiInt: 0.62, rimCol: '#ccdaf0', rimInt: 0.42, exp: 0.96 },
+      golden:  { zenith: '#547da9', midSky: '#9db6d0', horizon: '#f7dec1', lower: '#b8b6c6', deepMist: '#e2d7cf', cloudCol: '#fff0da', fog: '#e6dad0', sunCol: '#ffcd8e', sunInt: 2.22, sunPos: [20, 11, 9],  hemiSky: '#c7dbf2', hemiGnd: '#8c7e7a', hemiInt: 0.50, rimCol: '#a7c4e6', rimInt: 0.46, exp: 0.95 },
+    };
+    let activeLightPreset = LIGHT_PRESETS.noon;
+    const tmpCol = new THREE.Color();
+    document.querySelectorAll('[data-light]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-light]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeLightPreset = LIGHT_PRESETS[btn.dataset.light] || LIGHT_PRESETS.noon;
+      });
+    });
+
+    // ==========================================
+    // 3. Core Island Geometry, Urgent Beacon, Paper Crane & Textures
+    // ==========================================
+    function createRoundedSquareGeo(size, height, radius = 0.34, bevel = 0.065) {
+      const s = new THREE.Shape(), h = size / 2;
+      s.moveTo(-h + radius, -h); s.lineTo(h - radius, -h); s.quadraticCurveTo(h, -h, h, -h + radius);
+      s.lineTo(h, h - radius); s.quadraticCurveTo(h, h, h - radius, h);
+      s.lineTo(-h + radius, h); s.quadraticCurveTo(-h, h, -h, h - radius);
+      s.lineTo(-h, -h + radius); s.quadraticCurveTo(-h, -h, -h + radius, -h);
+      const geo = new THREE.ExtrudeGeometry(s, { depth: height, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.88, bevelSegments: 4 });
+      geo.rotateX(Math.PI / 2);
+      return geo;
+    }
+
+    function createPaperCrane(color = 0xfffdf9) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.52, side: THREE.DoubleSide });
+      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), mat);
+      body.scale.set(0.68, 0.55, 1.48); body.castShadow = true;
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0,0,0, 0.32,0.12,-0.03, 0.04,0,-0.16]), 3));
+      wg.computeVertexNormals();
+      const wL = new THREE.Mesh(wg, mat), wR = new THREE.Mesh(wg, mat);
+      wR.scale.x = -1; wL.castShadow = true; wR.castShadow = true;
+      g.add(body, wL, wR); g.userData = { wL, wR };
+      return g;
+    }
+
+    function createUrgentBeacon() {
+      const g = new THREE.Group();
+      const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0xff6b57, emissive: 0xe64533, emissiveIntensity: 0.95, roughness: 0.25, flatShading: true }));
+      prism.scale.set(0.85, 1.35, 0.85); prism.position.y = 1.48;
+      const ring1Mat = new THREE.MeshBasicMaterial({ color: 0xe85242, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const ring1 = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.40, 32), ring1Mat); ring1.rotation.x = -Math.PI/2; ring1.position.y = 0.12;
+      const ring2Mat = new THREE.MeshBasicMaterial({ color: 0xff8a65, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 32), ring2Mat); ring2.rotation.x = -Math.PI/2; ring2.position.y = 1.48;
+      const alertLight = new THREE.PointLight(0xff6b52, 0, 4.4, 2.0); alertLight.position.set(0, 1.35, 0);
+      g.add(prism, ring1, ring2, alertLight); g.visible = false;
+      g.userData = { prism, ring1, ring1Mat, ring2, ring2Mat, alertLight };
+      return g;
+    }
+
+    function createFocusBrackets(size, accentHex) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0, depthWrite: false });
+      const h = size / 2 + 0.16, arm = 0.44, th = 0.048;
+      [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([sx, sz]) => {
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(arm, 0.02, th), mat);
+        b1.position.set(sx * (h - arm/2), 0.10, sz * h);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(th, 0.02, arm), mat);
+        b2.position.set(sx * h, 0.10, sz * (h - arm/2));
+        g.add(b1, b2);
+      });
+      g.userData.mat = mat;
+      return g;
+    }
+
+    function makeIslandTexture(isl, th) {
+      const c = document.createElement('canvas'); c.width = 768; c.height = 768;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = th.tileBg; ctx.fillRect(0, 0, 768, 768);
+      for (let i = 0; i < 1600; i++) {
+        ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.18)' : 'rgba(42,60,76,0.03)';
+        ctx.fillRect(Math.random()*768, Math.random()*768, 2, 2);
+      }
+
+      const ctype = isl.connector?.type || 'todos';
+      ctx.save();
+      if (ctype === 'email') {
+        ctx.strokeStyle = 'rgba(207, 86, 70, 0.24)'; ctx.lineWidth = 10; ctx.setLineDash([22, 18]);
+        ctx.strokeRect(52, 52, 664, 664); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(148, 99, 44, 0.18)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(520, 440, 72, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(520, 440, 54, 0, Math.PI*2); ctx.stroke();
+      } else if (ctype === 'feed') {
+        ctx.strokeStyle = 'rgba(184, 75, 112, 0.16)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(540, 220, 140, 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([8, 10]); ctx.beginPath(); ctx.arc(540, 220, 210, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+      } else if (ctype === 'mcp') {
+        ctx.strokeStyle = 'rgba(104, 78, 163, 0.18)'; ctx.lineWidth = 3;
+        for (let r = 70; r <= 210; r += 70) { ctx.beginPath(); ctx.arc(384, 340, r, 0, Math.PI*2); ctx.stroke(); }
+      } else if (ctype === 'tasks') {
+        ctx.fillStyle = 'rgba(244, 237, 222, 0.56)';
+        [[280,450,48,34],[390,410,40,30],[485,365,38,28]].forEach(([x,y,rx,ry]) => {
+          ctx.beginPath(); ctx.ellipse(x, y, rx, ry, -0.25, 0, Math.PI*2); ctx.fill();
+        });
+      } else {
+        ctx.strokeStyle = 'rgba(36, 117, 113, 0.15)'; ctx.lineWidth = 3.5;
+        for (let r = 90; r <= 310; r += 44) { ctx.beginPath(); ctx.arc(550, 210, r, 0, Math.PI*2); ctx.stroke(); }
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = th.border; ctx.lineWidth = 7; ctx.strokeRect(32, 32, 704, 704);
+      ctx.strokeStyle = 'rgba(255,255,255,0.48)'; ctx.lineWidth = 2; ctx.strokeRect(44, 44, 680, 680);
+
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.72;
+      ctx.font = '700 26px "Inter", "Segoe UI", sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText((isl.en || ctype).toUpperCase().slice(0, 18), 74, 610);
+      ctx.fillStyle = '#1b2834'; ctx.globalAlpha = 0.84;
+      ctx.font = '600 52px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText((isl.name || '空岛').slice(0, 9), 72, 682);
+      ctx.globalAlpha = 1;
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      return tex;
+    }
+
+    function makeGhostPlusTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 512, 512);
+      const r = 64, pad = 18, w = 512 - pad * 2;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(pad + w - r, pad); ctx.quadraticCurveTo(pad + w, pad, pad + w, pad + r);
+      ctx.lineTo(pad + w, pad + w - r); ctx.quadraticCurveTo(pad + w, pad + w, pad + w - r, pad + w);
+      ctx.lineTo(pad + r, pad + w); ctx.quadraticCurveTo(pad, pad + w, pad, pad + w - r);
+      ctx.lineTo(pad, pad + r); ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 253, 248, 0.44)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)'; ctx.lineWidth = 8; ctx.setLineDash([22, 16]); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(38, 62, 84, 0.80)'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(256, 170); ctx.lineTo(256, 314);
+      ctx.moveTo(184, 242); ctx.lineTo(328, 242);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(38, 62, 84, 0.78)';
+      ctx.font = '600 28px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('点击冒出一块新地', 256, 404);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      return tex;
+    }
+    const ghostPlusTex = makeGhostPlusTexture();
+
+    // ==========================================
+    // 4. Dynamic Multi-Island Plaza Builder (with 4x4 Free Decor Placement!)
+    // ==========================================
+    const SQUARE_SIZE = 3.60;
+    const GRID_STEP = 4.44;
+    const topGeo    = createRoundedSquareGeo(SQUARE_SIZE, 0.26, 0.32, 0.06);
+    const rimGeo    = createRoundedSquareGeo(SQUARE_SIZE * 0.94, 0.16, 0.30, 0.03);
+    const strataGeo = createRoundedSquareGeo(SQUARE_SIZE * 0.87, 0.38, 0.26, 0.025);
+    const bridgeGeo = createRoundedSquareGeo(0.78, 0.14, 0.18, 0.03);
+    const rimMat    = new THREE.MeshStandardMaterial({ color: 0xe6dfd4, roughness: 0.82, metalness: 0.04 });
+    const strataMat = new THREE.MeshStandardMaterial({ color: 0x56687a, roughness: 0.88, metalness: 0.08 });
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xede7dc, roughness: 0.82 });
+
+    const worldGroup = new THREE.Group();
+    const ghostGroup = new THREE.Group();
+    scene.add(worldGroup, ghostGroup);
+    const labelWrap = document.getElementById('tile-labels');
+
+    let state = { islands: [], progression: { bells: 60, unlocked: [], achievements: [], stats: {} }, flurryConfig: {}, achievementDefs: [] };
+    let emailPresets = {};
+    let llmPresets = {};
+    let squares = [];
+    let ghostSlots = [];
+    let tileLabels = [];
+    let animatedProps = [];
+    let petalZones = [];
+    let justSproutedId = null;
+    let hoveredGhost = null;
+    let plazaBounds = { minX: -4, maxX: 4, minZ: -4, maxZ: 4, baseDist: 16.5, baseElev: 12.6 };
+
+    function rebuildPlaza() {
+      while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+      while (ghostGroup.children.length) ghostGroup.remove(ghostGroup.children[0]);
+      labelWrap.innerHTML = '';
+      squares = []; ghostSlots = []; tileLabels = []; animatedProps = []; petalZones = [];
+
+      const list = state.islands || [];
+      const n = list.length;
+      if (!n) return;
+
+      const fallbackCols = n <= 2 ? n : (n <= 4 ? 2 : 3);
+      list.forEach((isl, idx) => {
+        if (!Number.isFinite(isl.gx)) isl.gx = idx % fallbackCols;
+        if (!Number.isFinite(isl.gz)) isl.gz = Math.floor(idx / fallbackCols);
+        if (!Array.isArray(isl.decor)) isl.decor = [];
+      });
+
+      const gxVals = list.map(i => i.gx), gzVals = list.map(i => i.gz);
+      const minGx = Math.min(...gxVals), maxGx = Math.max(...gxVals);
+      const minGz = Math.min(...gzVals), maxGz = Math.max(...gzVals);
+      const midGx = (minGx + maxGx) / 2, midGz = (minGz + maxGz) / 2;
+
+      const coordMap = new Map();
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+
+      list.forEach((isl, idx) => {
+        const c = isl.gx, r = isl.gz;
+        const x = (c - midGx) * GRID_STEP;
+        const z = (r - midGz) * GRID_STEP;
+        const baseY = (Math.abs(c + r) % 2) * 0.08;
+        coordMap.set(`${c},${r}`, { x, z, isl });
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+
+        const th = THEMES[isl.theme] || THEMES.sandstone;
+        const g = new THREE.Group();
+        const isPop = (isl.id === justSproutedId);
+        g.position.set(x, isPop ? baseY - 2.6 : baseY, z);
+        if (isPop) g.scale.setScalar(0.15);
+
+        const topMesh = new THREE.Mesh(topGeo, new THREE.MeshStandardMaterial({ color: th.sideCol, roughness: 0.70, metalness: 0.03 }));
+        topMesh.castShadow = true; topMesh.receiveShadow = true; g.add(topMesh);
+        const rimMesh = new THREE.Mesh(rimGeo, rimMat); rimMesh.position.y = -0.27; rimMesh.castShadow = true; g.add(rimMesh);
+        const strataMesh = new THREE.Mesh(strataGeo, strataMat); strataMesh.position.y = -0.45; strataMesh.castShadow = true; g.add(strataMesh);
+
+        const plate = new THREE.Mesh(
+          new THREE.PlaneGeometry(SQUARE_SIZE * 0.90, SQUARE_SIZE * 0.90),
+          new THREE.MeshStandardMaterial({ map: makeIslandTexture(isl, th), roughness: 0.78, metalness: 0.02 })
+        );
+        plate.rotation.x = -Math.PI / 2; plate.position.y = 0.068; plate.receiveShadow = true; g.add(plate);
+
+        const brackets = createFocusBrackets(SQUARE_SIZE, th.accent); g.add(brackets);
+
+        let lanternGlass = null;
+        let urgentBeacon = null;
+
+        // Place every 3D furniture piece on its 4x4 micro-grid slot with 90-degree rotation!
+        for (const dec of (isl.decor || [])) {
+          const sx = Math.max(0, Math.min(3, Number(dec.slotX) || 0));
+          const sz = Math.max(0, Math.min(3, Number(dec.slotZ) || 0));
+          const rot = ((Number(dec.rot) || 0) % 4) * (Math.PI / 2);
+          const mesh = buildFurnitureMesh(dec.id, animatedProps);
+          mesh.position.set(SLOT_COORDS[sx], 0.068, SLOT_COORDS[sz]);
+          mesh.rotation.y = rot;
+          g.add(mesh);
+          if (dec.id === 'kyoto_lantern' && mesh.userData.lanternGlass) lanternGlass = mesh.userData.lanternGlass;
+          if (dec.id === 'kyoto_sakura') petalZones.push({ x, z });
+        }
+
+        if (isl.connector?.type === 'tasks') {
+          urgentBeacon = createUrgentBeacon(); urgentBeacon.position.set(1.06, 0.06, -1.06); g.add(urgentBeacon);
+        }
+
+        worldGroup.add(g);
+        const sqObj = {
+          id: isl.id, island: isl, theme: th, gx: c, gz: r, x, z, baseY, index: idx,
+          group: g, topMesh, plate, brackets, lanternGlass, urgentBeacon,
+          pressY: 0, targetPressY: 0, popProg: isPop ? 0 : 1, urgent: false,
+        };
+        topMesh.userData.sqRef = sqObj;
+        plate.userData.sqRef = sqObj;
+        squares.push(sqObj);
+
+        const isFront = (r === maxGz && maxGz > minGz);
+        const el = document.createElement('div');
+        el.className = isFront ? 't-pill below' : 't-pill';
+        el.innerHTML = `<span class="dot" style="background:${th.accent}"></span><span>${isl.name}</span><span class="num" id="lbl-num-${isl.id}">0</span>`;
+        labelWrap.appendChild(el);
+        const anchor = isFront
+          ? new THREE.Vector3(x, baseY - 0.15, z + 1.90)
+          : new THREE.Vector3(x, baseY + 1.38, z - 1.66);
+        tileLabels.push({ sq: sqObj, el, anchor, isFront });
+      });
+      justSproutedId = null;
+
+      // Stepping stone bridges between adjacent islands
+      for (const [key, cur] of coordMap.entries()) {
+        const [c, r] = key.split(',').map(Number);
+        const right = coordMap.get(`${c + 1},${r}`);
+        if (right) {
+          const m = new THREE.Mesh(bridgeGeo, bridgeMat);
+          m.position.set((cur.x + right.x) / 2, -0.02, cur.z);
+          m.castShadow = true; m.receiveShadow = true; worldGroup.add(m);
+        }
+        const down = coordMap.get(`${c},${r + 1}`);
+        if (down) {
+          const m = new THREE.Mesh(bridgeGeo, bridgeMat);
+          m.position.set(cur.x, -0.02, (cur.z + down.z) / 2);
+          m.castShadow = true; m.receiveShadow = true; worldGroup.add(m);
+        }
+        if (right && down && coordMap.get(`${c + 1},${r + 1}`)) {
+          const m = new THREE.Mesh(bridgeGeo, bridgeMat);
+          m.position.set((cur.x + right.x) / 2, -0.02, (cur.z + down.z) / 2);
+          m.castShadow = true; m.receiveShadow = true; worldGroup.add(m);
+        }
+      }
+
+      // Hover '+' Ghost Slots around EVERY existing island
+      const ghostSet = new Set();
+      for (const [key] of coordMap.entries()) {
+        const [c, r] = key.split(',').map(Number);
+        for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nc = c + dc, nr = r + dr, nk = `${nc},${nr}`;
+          if (coordMap.has(nk) || ghostSet.has(nk)) continue;
+          ghostSet.add(nk);
+          const gxPos = (nc - midGx) * GRID_STEP;
+          const gzPos = (nr - midGz) * GRID_STEP;
+          const mat = new THREE.MeshBasicMaterial({ map: ghostPlusTex, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
+          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SQUARE_SIZE, SQUARE_SIZE), mat);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.position.set(gxPos, 0.06, gzPos);
+          const slotObj = { gx: nc, gz: nr, x: gxPos, z: gzPos, mesh, mat, hoverVal: 0 };
+          mesh.userData.ghostRef = slotObj;
+          ghostGroup.add(mesh);
+          ghostSlots.push(slotObj);
+        }
+      }
+
+      const spanX = (maxGx - minGx + 1), spanZ = (maxGz - minGz + 1);
+      const span = Math.max(spanX, spanZ);
+      plazaBounds = {
+        minX: minX - SQUARE_SIZE * 0.44, maxX: maxX + SQUARE_SIZE * 0.44,
+        minZ: minZ - SQUARE_SIZE * 0.44, maxZ: maxZ + SQUARE_SIZE * 0.44,
+        baseDist: 16.4 + Math.max(0, span - 2) * 5.0,
+        baseElev: 12.6 + Math.max(0, span - 2) * 3.6,
+      };
+
+      const mailIsl = list.find(i => i.connector?.type === 'email' && i.connector?.user);
+      document.getElementById('acct-sub').textContent = mailIsl
+        ? `${mailIsl.connector.user} · ${list.length} 块空岛 · 双击雪美聊聊天`
+        : `共 ${list.length} 块空岛 · 悬停边缘点 ＋ 扩建 · 双击雪美 AI 对话`;
+
+      evaluateAllCountsAndAlerts();
+      updateProgressionHUD();
+    }
+
+    async function sproutNewLandAt(slot) {
+      playChime(3);
+      spawnRipple(slot.x, 0.05, slot.z, '#ffffff', 3.4, 0.95);
+      for (let i = 0; i < 18; i++) {
+        spawnMote(slot.x + (Math.random()-0.5)*1.4, 0.1, slot.z + (Math.random()-0.5)*1.4, i%2 ? '#fffdf6' : '#c8e4f7', 1.45, 1.35);
+      }
+      const r = await fetch('/api/islands', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gx: slot.gx, gz: slot.gz, configured: false,
+          name: '新冒出的地', en: 'CLICK TO SETUP', sub: '点击右侧按钮为这块地命名、挑世界家具并连接邮箱或 MCP',
+          theme: 'sandstone',
+          decor: [{ id: 'nordic_tree', slotX: 0, slotZ: 0, rot: 0 }],
+          connector: { type: 'todos' },
+        }),
+      });
+      const j = await r.json();
+      if (!j.ok) return;
+      justSproutedId = j.island.id;
+      state = j.data;
+      hoveredGhost = null;
+      rebuildPlaza();
+      celebrateAchievements(j.newlyUnlockedAch, j.newlyUnlockedItems);
+    }
+
+    // ==========================================
+    // 5. Progression: Cloud Bells, Achievements & Real-Work Rewards
+    // ==========================================
+    function updateProgressionHUD() {
+      const prog = state.progression || { bells: 0, unlocked: [], achievements: [], stats: {} };
+      document.getElementById('hud-bells').textContent = prog.bells || 0;
+      document.getElementById('hud-unlocked').textContent = `${(prog.unlocked || []).length}/${FURNITURE_CATALOG.length}`;
+      document.getElementById('hud-ach').textContent = `${(prog.achievements || []).length}/${(state.achievementDefs || []).length || 5}`;
+      document.getElementById('decor-summary').textContent =
+        `★ ${prog.bells || 0} 云币 · 已解锁 ${(prog.unlocked || []).length}/${FURNITURE_CATALOG.length} 件 · 点击锁住的家具可直接解锁`;
+      renderAchievementsList();
+    }
+
+    function renderAchievementsList() {
+      const wrapEl = document.getElementById('ach-list');
+      wrapEl.innerHTML = '';
+      const prog = state.progression || { achievements: [], stats: {} };
+      const st = prog.stats || {};
+      const defs = state.achievementDefs || [];
+
+      const progressMap = {
+        ach_inbox_zero:  { cur: st.emailsRead || 0, max: 5 },
+        ach_ontime_hero: { cur: st.onTimeTasks || 0, max: 2 },
+        ach_daily_clear: { cur: (st.todosDone || 0) + (st.tasksDone || 0), max: 5 },
+        ach_news_hunter: { cur: st.newsRead || 0, max: 5 },
+        ach_architect:   { cur: (state.islands || []).length, max: 5 },
+      };
+
+      for (const def of defs) {
+        const done = (prog.achievements || []).includes(def.id);
+        const p = progressMap[def.id] || { cur: 0, max: 1 };
+        const itemNames = (def.rewardItems || []).map(id => CATALOG_MAP.get(id)?.name || id).join('、');
+        const card = document.createElement('div');
+        card.className = 'ach-card' + (done ? ' done' : '');
+        card.innerHTML = `
+          <div class="ach-row">
+            <span class="ach-name">${done ? '🏆 ' : '🎯 '}${def.name}</span>
+            <span class="ach-badge">${done ? '已达成' : `${Math.min(p.cur, p.max)} / ${p.max}`}</span>
+          </div>
+          <div class="ach-desc">${def.desc}</div>
+          <div class="ach-reward">奖励：★ +${def.bonusBells} 云币 · 限定家具【${itemNames}】</div>
+        `;
+        wrapEl.appendChild(card);
+      }
+    }
+
+    const achPop = document.getElementById('ach-popover');
+    document.getElementById('prog-pill').onclick = () => {
+      achPop.classList.toggle('open');
+      playChime(2);
+    };
+    document.getElementById('ach-close').onclick = () => achPop.classList.remove('open');
+
+    function celebrateAchievements(achList = [], itemList = []) {
+      if (!achList || !achList.length) return;
+      playUnlockFanfare(soundEnabled);
+      for (const a of achList) {
+        const names = (a.rewardItems || []).map(id => CATALOG_MAP.get(id)?.name || id).join(' & ');
+        showToast(`🏆 达成成就【${a.name}】！+${a.bonusBells} 云币 · 解锁 ${names}`, 'gold');
+      }
+      if (flurryActor) {
+        flurryAI.joyHop = 1.0;
+        flurryAI.chatMood = 'proud';
+        flurryActor.setExpression('proud');
+        triggerFlurryEmote('✨', '#d99a3a', 2.4);
+        playFlurryReactionSound('proud', soundEnabled);
+      }
+    }
+
+    async function awardProgression(action, extra = {}) {
+      try {
+        const r = await fetch('/api/progression/reward', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, ...extra }),
+        });
+        const j = await r.json();
+        if (!j.ok) return;
+        state = j.data;
+        updateProgressionHUD();
+        if (dockEl.classList.contains('open')) renderDecorShelf();
+        if (j.gained > 0) showToast(`★ +${j.gained} 云币 · ${j.reason}`);
+        celebrateAchievements(j.newlyUnlockedAch, j.newlyUnlockedItems);
+      } catch {}
+    }
+
+    // ==========================================
+    // 6A. Player Protagonist: 3D Cloud Courier (WASD / Click Controlled)
+    // ==========================================
+    const player = new THREE.Group();
+    const cloakPts = [new THREE.Vector2(0.01,0), new THREE.Vector2(0.28,0.04), new THREE.Vector2(0.26,0.24), new THREE.Vector2(0.21,0.50), new THREE.Vector2(0.22,0.70), new THREE.Vector2(0.18,0.85), new THREE.Vector2(0.01,0.92)];
+    const spiritBody = new THREE.Mesh(new THREE.LatheGeometry(cloakPts, 24), new THREE.MeshStandardMaterial({ color: 0xfbf8f1, roughness: 0.42 })); spiritBody.castShadow = true;
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.046, 10, 24), new THREE.MeshStandardMaterial({ color: 0xd97d54, roughness: 0.68 })); scarf.rotation.x = Math.PI/2; scarf.position.y = 0.58; scarf.castShadow = true;
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.032, 18), new THREE.MeshStandardMaterial({ color: 0xd9b372, roughness: 0.72 })); hatBrim.position.y = 0.85; hatBrim.castShadow = true;
+    const hatCrown = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.26, 14), new THREE.MeshStandardMaterial({ color: 0xc99f5c, roughness: 0.72, flatShading: true })); hatCrown.position.y = 0.98; hatCrown.castShadow = true;
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1b2834, roughness: 0.25 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), eyeMat); eyeL.position.set(-0.075, 0.70, 0.19);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.075;
+    const lanternGroup = new THREE.Group(); lanternGroup.position.set(0.30, 0.48, 0.12);
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.62, 6), new THREE.MeshStandardMaterial({ color: 0x6f553c, roughness: 0.8 })); staff.position.y = -0.09;
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfff0c7, emissive: 0xffb347, emissiveIntensity: 0.85, roughness: 0.2 })); bead.position.y = 0.24;
+    const courierLight = new THREE.PointLight(0xffcf86, 1.05, 4.2, 2.0); courierLight.position.set(0, 0.24, 0);
+    lanternGroup.add(staff, bead, courierLight);
+    const contactShadow = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), new THREE.MeshBasicMaterial({ color: 0x263c50, transparent: true, opacity: 0.19, depthWrite: false }));
+    contactShadow.rotation.x = -Math.PI/2; contactShadow.position.y = 0.04;
+    player.add(spiritBody, scarf, hatBrim, hatCrown, eyeL, eyeR, lanternGroup, contactShadow);
+    scene.add(player);
+
+    // ==========================================
+    // 6B. Autonomous AI Villager 雪美 (Flurry) + Double-Click Cute Speech Bubble
+    // ==========================================
+    let flurryActor = null;
+    const MOOD_META = {
+      happy:     { label: '✿ 开心', emote: '✿', color: '#e07294' },
+      shy:       { label: '♡ 害羞', emote: '♡', color: '#e36b88' },
+      surprised: { label: '！惊讶', emote: '!', color: '#e06b57' },
+      thinking:  { label: '？思考', emote: '?', color: '#5c8fc4' },
+      proud:     { label: '✨ 得意', emote: '✨', color: '#d99a3a' },
+      worried:   { label: '💧 担心', emote: '💧', color: '#5b92c4' },
+      sleepy:    { label: 'zZz 犯困', emote: 'zZz', color: '#7898c4' },
+      neutral:   { label: '♪ 软绵绵', emote: '♪', color: '#4c94c4' },
+    };
+
+    const flurryAI = {
+      enabled: true,
+      pos: new THREE.Vector3(-2.1, 0.08, -1.7),
+      yaw: 0.25,
+      waypoints: [],
+      state: 'idle',
+      stateTimer: 2.6,
+      joyHop: 0,
+      emoteLife: 0,
+      emoteMax: 1.6,
+      greetCooldown: 0,
+      snoozeTick: 0,
+      stepPuff: 0,
+      blinkTimer: 2.5,
+      blinking: false,
+      headLookTarget: 0,
+      chatting: false,
+      chatMood: 'happy',
+      speaking: false,
+    };
+
+    function triggerFlurryEmote(symbol, fg = '#d96b88', duration = 1.65) {
+      if (!flurryActor || !flurryAI.enabled) return;
+      flurryActor.emoteMat.map = flurryActor.getEmoteTex(symbol, fg);
+      flurryActor.emoteMat.needsUpdate = true;
+      flurryAI.emoteLife = duration;
+      flurryAI.emoteMax = duration;
+    }
+
+    function pickFlurryNextPatrol() {
+      if (!squares.length) return;
+      const cur = detectSquareAt(flurryAI.pos.x, flurryAI.pos.z) || squares[0];
+      const neighbors = squares.filter(s => (Math.abs(s.gx - cur.gx) + Math.abs(s.gz - cur.gz)) === 1);
+      const targetSq = neighbors.length && Math.random() < 0.78
+        ? neighbors[Math.floor(Math.random() * neighbors.length)]
+        : squares[Math.floor(Math.random() * squares.length)];
+      const dest = new THREE.Vector3(targetSq.x + (Math.random()-0.5)*1.3, 0, targetSq.z + 0.15 + Math.random()*0.85);
+      flurryAI.waypoints = [];
+      if (targetSq !== cur && (Math.abs(targetSq.gx - cur.gx) + Math.abs(targetSq.gz - cur.gz)) === 1) {
+        flurryAI.waypoints.push(new THREE.Vector3((cur.x + targetSq.x) / 2, 0, (cur.z + targetSq.z) / 2));
+      }
+      flurryAI.waypoints.push(dest);
+      flurryAI.state = 'walk';
+    }
+
+    // Flurry Floating Speech Bubble Controller
+    const fbEl        = document.getElementById('flurry-bubble');
+    const fbHoverTip  = document.getElementById('flurry-hover-tip');
+    const fbMoodEl    = document.getElementById('fb-mood');
+    const fbSpeechEl  = document.getElementById('fb-speech');
+    const fbActionsEl = document.getElementById('fb-actions');
+    const fbInputEl   = document.getElementById('fb-input');
+    const fbSendBtn   = document.getElementById('fb-send');
+    const fbChatView  = document.getElementById('fb-chat-view');
+    const fbCfgView   = document.getElementById('fb-cfg-view');
+    const fbCfgToggle = document.getElementById('fb-cfg-toggle');
+    const fbCfgStatus = document.getElementById('fb-cfg-status');
+
+    let flurryHistory = [];
+    let flurryTypeTimer = null;
+    let draftLlmProvider = 'deepseek';
+
+    function setFlurryMood(mood) {
+      const m = MOOD_META[mood] ? mood : 'happy';
+      flurryAI.chatMood = m;
+      const meta = MOOD_META[m];
+      fbMoodEl.textContent = meta.label;
+      if (flurryActor) flurryActor.setExpression(m);
+      triggerFlurryEmote(meta.emote, meta.color, 2.0);
+      if (m === 'happy' || m === 'proud' || m === 'surprised') flurryAI.joyHop = 0.92;
+      playFlurryReactionSound(m, soundEnabled);
+    }
+
+    function speakInFlurryBubble(text, mood = 'happy', actions = []) {
+      if (flurryTypeTimer) { clearInterval(flurryTypeTimer); flurryTypeTimer = null; }
+      setFlurryMood(mood);
+      fbActionsEl.innerHTML = '';
+      for (const act of (actions || [])) {
+        const chip = document.createElement('span');
+        chip.className = 'fb-act-chip';
+        chip.textContent = `✓ ${act}`;
+        fbActionsEl.appendChild(chip);
+      }
+
+      const chars = Array.from(String(text || ''));
+      let idx = 0;
+      flurryAI.speaking = true;
+      fbSpeechEl.innerHTML = '<span class="fb-cursor"></span>';
+
+      flurryTypeTimer = setInterval(() => {
+        if (idx >= chars.length) {
+          clearInterval(flurryTypeTimer);
+          flurryTypeTimer = null;
+          flurryAI.speaking = false;
+          fbSpeechEl.textContent = text;
+          return;
+        }
+        const ch = chars[idx++];
+        playAnimaleseChar(ch, flurryAI.chatMood, soundEnabled);
+        fbSpeechEl.innerHTML = chars.slice(0, idx).join('').replace(/</g, '&lt;') + '<span class="fb-cursor"></span>';
+        fbSpeechEl.scrollTop = fbSpeechEl.scrollHeight;
+      }, 42);
+    }
+
+    function openFlurryChat() {
+      if (!flurryActor) return;
+      panelEl.classList.remove('visible');
+      flurryAI.enabled = true;
+      flurryActor.root.visible = true;
+      flurryAI.chatting = true;
+      flurryAI.waypoints = [];
+      flurryAI.state = 'chat';
+      fbHoverTip.classList.remove('show');
+      closeFlurryCfg();
+      fbEl.classList.add('open');
+
+      const hasKey = state.flurryConfig?.hasApiKey || (state.flurryConfig?.baseUrl || '').includes('127.0.0.1');
+      const greeting = hasKey
+        ? '软绵绵~ 你双点叫住我啦！今天空岛上有什么需要我陪你聊聊，或者帮你记下来的事吗？'
+        : '软绵绵~ 我是雪美！现在点右上角「⚙ API」填上你的大模型 Key，我就能真正陪你聊天、还能帮你直接往空岛记待办哦！';
+      speakInFlurryBubble(greeting, hasKey ? 'happy' : 'shy');
+      setTimeout(() => fbInputEl.focus(), 140);
+    }
+
+    function closeFlurryChat() {
+      if (flurryTypeTimer) { clearInterval(flurryTypeTimer); flurryTypeTimer = null; }
+      flurryAI.chatting = false;
+      flurryAI.speaking = false;
+      flurryAI.state = 'idle';
+      flurryAI.stateTimer = 2.0;
+      if (flurryActor) flurryActor.setExpression('neutral');
+      fbEl.classList.remove('open');
+    }
+
+    function openFlurryCfg() {
+      fbChatView.style.display = 'none';
+      fbCfgView.classList.add('show');
+      fbCfgToggle.classList.add('active');
+      fbCfgStatus.textContent = state.flurryConfig?.hasApiKey ? '本机已保存 Key（留空不变）' : '填好 URL 与 Key 即可启用';
+      const cfg = state.flurryConfig || {};
+      selectLlmPreset(cfg.provider || 'deepseek', false);
+      if (cfg.baseUrl) document.getElementById('fb-cfg-url').value = cfg.baseUrl;
+      if (cfg.model) document.getElementById('fb-cfg-model').value = cfg.model;
+      document.getElementById('fb-cfg-key').value = '';
+      document.getElementById('fb-cfg-persona').value = cfg.persona || '';
+    }
+    function closeFlurryCfg() {
+      fbCfgView.classList.remove('show');
+      fbChatView.style.display = 'block';
+      fbCfgToggle.classList.remove('active');
+    }
+
+    function selectLlmPreset(key, overwriteFields = true) {
+      draftLlmProvider = llmPresets[key] ? key : 'custom';
+      const p = llmPresets[draftLlmProvider] || {};
+      if (overwriteFields) {
+        if (p.baseUrl !== undefined) document.getElementById('fb-cfg-url').value = p.baseUrl;
+        if (p.model !== undefined) document.getElementById('fb-cfg-model').value = p.model;
+      }
+      document.querySelectorAll('#fb-llm-pills .fb-cfg-pill').forEach(b => b.classList.toggle('active', b.dataset.llm === draftLlmProvider));
+    }
+
+    function populateLlmPresetPills() {
+      const box = document.getElementById('fb-llm-pills'); box.innerHTML = '';
+      Object.entries(llmPresets).forEach(([k, v]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'fb-cfg-pill';
+        b.dataset.llm = k; b.textContent = v.name;
+        b.onclick = () => { playChime(1); selectLlmPreset(k, true); };
+        box.appendChild(b);
+      });
+    }
+
+    async function sendFlurryMessage() {
+      const text = fbInputEl.value.trim();
+      if (!text || fbSendBtn.disabled) return;
+      fbInputEl.value = '';
+      fbSendBtn.disabled = true;
+      setFlurryMood('thinking');
+      fbSpeechEl.innerHTML = '软绵绵… 让我想想看<span class="fb-cursor"></span>';
+      fbActionsEl.innerHTML = '';
+
+      try {
+        const r = await fetch('/api/flurry/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, history: flurryHistory.slice(-6) }),
+        });
+        const j = await r.json();
+        if (j.ok) {
+          flurryHistory.push({ role: 'user', content: text }, { role: 'assistant', content: j.reply });
+          if (j.data) {
+            state = j.data;
+            squares.forEach(sq => { const f = state.islands.find(x => x.id === sq.id); if (f) sq.island = f; });
+            evaluateAllCountsAndAlerts();
+            if (activeSquare && panelEl.classList.contains('visible')) renderPanel(activeSquare);
+          }
+          speakInFlurryBubble(j.reply, j.mood || 'happy', j.actionsExecuted || []);
+        } else {
+          speakInFlurryBubble(`呜哇… 刚才连不上大模型了：${j.error || '未知错误'}`, 'worried');
+        }
+      } catch (e) {
+        speakInFlurryBubble(`哎呀网络好像抖了一下：${e.message}`, 'worried');
+      } finally {
+        fbSendBtn.disabled = false;
+        fbInputEl.focus();
+      }
+    }
+
+    fbCloseBtnHook();
+    function fbCloseBtnHook() {
+      document.getElementById('fb-close').onclick = closeFlurryChat;
+      fbCfgToggle.onclick = () => fbCfgView.classList.contains('show') ? closeFlurryCfg() : openFlurryCfg();
+      document.getElementById('fb-cfg-back').onclick = closeFlurryCfg;
+      document.getElementById('fb-cfg-save').onclick = async () => {
+        fbCfgStatus.textContent = '保存中...';
+        const r = await fetch('/api/flurry/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: draftLlmProvider,
+            baseUrl: document.getElementById('fb-cfg-url').value.trim(),
+            model: document.getElementById('fb-cfg-model').value.trim(),
+            apiKey: document.getElementById('fb-cfg-key').value.trim(),
+            persona: document.getElementById('fb-cfg-persona').value.trim(),
+          }),
+        });
+        const j = await r.json();
+        if (j.ok) {
+          state = j.data;
+          closeFlurryCfg();
+          speakInFlurryBubble('好耶！API 已经安全保存在你电脑本地啦，现在可以随时和我聊天哦~', 'proud');
+        } else {
+          fbCfgStatus.textContent = j.error || '保存失败';
+        }
+      };
+      fbSendBtn.onclick = sendFlurryMessage;
+      fbInputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) sendFlurryMessage(); });
+      document.getElementById('btn-flurry-chat').onclick = () => {
+        if (flurryAI.chatting) closeFlurryChat(); else openFlurryChat();
+      };
+    }
+
+    // ==========================================
+    // 7. Ambient Particles, Ripples, Sakura Petals, Clouds & Birds
+    // ==========================================
+    const MOTE_MAX = 110;
+    const moteInst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.075, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 }), MOTE_MAX);
+    const motes = Array.from({ length: MOTE_MAX }, () => ({ pos: new THREE.Vector3(0,-20,0), vel: new THREE.Vector3(), life: 0, maxLife: 1, size: 1, spin: Math.random()*6, col: new THREE.Color('#fffdf6') }));
+    for (let i = 0; i < MOTE_MAX; i++) moteInst.setColorAt(i, motes[i].col);
+    scene.add(moteInst);
+    let moteCursor = 0;
+    function spawnMote(x, y, z, colorHex, speedScale = 1, size = 1) {
+      const idx = moteCursor; moteCursor = (moteCursor + 1) % MOTE_MAX;
+      const m = motes[idx], ang = Math.random()*Math.PI*2, rad = (0.25 + Math.random()*0.55)*speedScale;
+      m.pos.set(x + (Math.random()-0.5)*0.24, y + 0.08 + Math.random()*0.10, z + (Math.random()-0.5)*0.24);
+      m.vel.set(Math.cos(ang)*rad, 0.55 + Math.random()*0.75*speedScale, Math.sin(ang)*rad);
+      m.life = 0.75 + Math.random()*0.55; m.maxLife = m.life; m.size = size*(0.75+Math.random()*0.65); m.spin = Math.random()*6.28;
+      m.col.set(colorHex); moteInst.setColorAt(idx, m.col);
+      if (moteInst.instanceColor) moteInst.instanceColor.needsUpdate = true;
+    }
+
+    const RIPPLE_MAX = 14;
+    const rippleGeo = new THREE.RingGeometry(0.22, 0.30, 32); rippleGeo.rotateX(-Math.PI/2);
+    const ripples = Array.from({ length: RIPPLE_MAX }, () => {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(rippleGeo, mat); mesh.position.y = -20; scene.add(mesh);
+      return { mesh, mat, life: 0, maxLife: 0.65, maxScale: 2.0 };
+    });
+    let rippleCursor = 0;
+    function spawnRipple(x, y, z, colorHex, maxScale = 2.0, duration = 0.65) {
+      const rp = ripples[rippleCursor]; rippleCursor = (rippleCursor + 1) % RIPPLE_MAX;
+      rp.mesh.position.set(x, y + 0.08, z); rp.mesh.scale.setScalar(0.35);
+      rp.mat.color.set(colorHex); rp.mat.opacity = 0.60; rp.life = duration; rp.maxLife = duration; rp.maxScale = maxScale;
+    }
+
+    const PETAL_COUNT = 22;
+    const petalInst = new THREE.InstancedMesh(new THREE.CircleGeometry(0.055, 5), new THREE.MeshBasicMaterial({ color: 0xf9bfd2, transparent: true, opacity: 0.78, side: THREE.DoubleSide }), PETAL_COUNT);
+    const petals = Array.from({ length: PETAL_COUNT }, (_, i) => ({ x: 0, y: -20, z: 0, spdY: 0.18 + Math.random()*0.15, phase: i*0.7 }));
+    scene.add(petalInst);
+
+    const cloudGroup = new THREE.Group();
+    const ghibliCloudMat = new THREE.ShaderMaterial({
+      uniforms: { topCol: { value: new THREE.Color('#fffdf8') }, shadowCol: { value: new THREE.Color('#b6cfe6') }, skyCol: { value: new THREE.Color('#9ac2e3') }, sunDir: { value: new THREE.Vector3(0.55,0.78,0.35).normalize() } },
+      vertexShader: `varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `uniform vec3 topCol, shadowCol, skyCol, sunDir; varying vec3 vN; void main(){ vec3 col = mix(shadowCol, topCol, smoothstep(-0.15,0.72,dot(vN,sunDir))); col = mix(mix(skyCol,shadowCol,0.55), col, smoothstep(-0.75,0.25,vN.y)); gl_FragColor = vec4(col,1.0); }`,
+    });
+    for (let i = 0; i < 12; i++) {
+      const cg = new THREE.Group(), ang = (i/12)*Math.PI*2 + (i%2)*0.22, dist = 20 + (i%3)*6.5;
+      cg.position.set(Math.cos(ang)*dist, -6.4 - (i%3)*2.2, Math.sin(ang)*dist);
+      [[0,0.22,0,2.3],[-1.75,-0.08,0.35,1.65],[1.85,-0.12,-0.25,1.72],[0.65,0.48,0.55,1.45]].forEach(([px,py,pz,r]) => {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), ghibliCloudMat); puff.position.set(px,py,pz); puff.scale.set(1.25,0.48,0.96); cg.add(puff);
+      });
+      cg.rotation.y = ang*0.6; cg.userData.spd = 0.065 + (i%3)*0.025; cloudGroup.add(cg);
+    }
+    scene.add(cloudGroup);
+
+    const birds = Array.from({ length: 3 }, (_, i) => {
+      const b = createPaperCrane(0xfffdf9); b.scale.setScalar(1.1);
+      b.userData = { ...b.userData, ang: i*2.1, rad: 9.5 + i*2.4, y: 4.8 + i*0.7 };
+      scene.add(b); return b;
+    });
+    const flyingCranes = [];
+    function launchCraneFrom(sq) {
+      const cr = createPaperCrane(0xfffdf9); cr.position.set(sq.x, sq.baseY + 0.7, sq.z); cr.userData.life = 1.0;
+      scene.add(cr); flyingCranes.push(cr);
+    }
+
+    // ==========================================
+    // 8. Timing / Urgent Red Warning Engine & Right Drawer Rendering
+    // ==========================================
+    let activeSquare = null;
+    let hoveredSquare = null;
+    let hoveringFlurry = false;
+    let panelDismissed = false;
+    const filterModes = {};
+    const syncMessages = {};
+
+    const panelEl = document.getElementById('panel');
+    const pKicker = document.getElementById('p-kicker');
+    const pTitle  = document.getElementById('p-title');
+    const pSub    = document.getElementById('p-sub');
+    const pBody   = document.getElementById('p-body');
+    const pFoot   = document.getElementById('p-foot');
+    const pInput  = document.getElementById('p-add-input');
+    const pTimeIn = document.getElementById('p-add-time');
+    const pSyncBtn= document.getElementById('p-sync');
+
+    function parseDueMs(dueAt) {
+      if (!dueAt) return null;
+      if (/^\d{1,2}:\d{2}$/.test(dueAt)) {
+        const [h, m] = dueAt.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime();
+      }
+      const ms = new Date(dueAt).getTime();
+      return Number.isNaN(ms) ? null : ms;
+    }
+    function fmtHHMM(dueAt) {
+      const ms = parseDueMs(dueAt); if (ms === null) return '';
+      const d = new Date(ms); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+    function getUrgencyInfo(item) {
+      const ms = parseDueMs(item.dueAt); if (ms === null) return null;
+      const diffMin = Math.round((ms - Date.now()) / 60000);
+      if (diffMin <= 30) {
+        return { urgent: true, diffMin, label: diffMin < 0 ? `🔴 已超时 ${Math.abs(diffMin)} 分钟` : (diffMin === 0 ? '🔴 就在现在' : `⏰ ${diffMin} 分钟后`) };
+      }
+      return { urgent: false, diffMin, label: `⏱ ${fmtHHMM(item.dueAt)} (${diffMin}分钟后)` };
+    }
+
+    function evaluateAllCountsAndAlerts() {
+      for (const sq of squares) {
+        const isl = sq.island;
+        const ctype = isl.connector?.type || 'todos';
+        const items = isl.items || [];
+        const lbl = tileLabels.find(t => t.sq === sq);
+        const numEl = document.getElementById(`lbl-num-${isl.id}`);
+        if (!lbl || !numEl) continue;
+
+        if (ctype === 'tasks') {
+          let mostUrg = null;
+          for (const it of items) {
+            const info = getUrgencyInfo(it);
+            if (info?.urgent && (!mostUrg || info.diffMin < mostUrg.info.diffMin)) mostUrg = { it, info };
+          }
+          sq.urgent = !!mostUrg;
+          if (sq.urgentBeacon) sq.urgentBeacon.visible = sq.urgent;
+          sq.brackets.userData.mat.color.set(sq.urgent ? '#d94b3d' : sq.theme.accent);
+          lbl.el.classList.toggle('urgent', sq.urgent);
+          numEl.textContent = mostUrg ? `${mostUrg.info.label} · ${mostUrg.it.title.slice(0, 7)}` : items.length;
+        } else if (ctype === 'todos') {
+          numEl.textContent = items.filter(x => !x.done).length;
+        } else {
+          numEl.textContent = items.filter(x => !x.read).length;
+        }
+      }
+    }
+
+    async function saveIslandItems(isl) {
+      const r = await fetch(`/api/islands/${encodeURIComponent(isl.id)}/items`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: isl.items }),
+      });
+      const j = await r.json();
+      if (j.ok && j.data) {
+        state = j.data;
+        squares.forEach(sq => {
+          const fresh = state.islands.find(x => x.id === sq.id);
+          if (fresh) sq.island = fresh;
+        });
+      }
+      evaluateAllCountsAndAlerts();
+      if (activeSquare) renderPanel(activeSquare);
+    }
+
+    async function triggerLiveSync(sq) {
+      const isl = sq.island;
+      pSyncBtn.classList.add('syncing'); pSyncBtn.textContent = '↻ 同步中...';
+      syncMessages[isl.id] = { text: '正在连接数据源并拉取最新数据...', kind: '' };
+      renderPanel(sq);
+      try {
+        const r = await fetch(`/api/islands/${encodeURIComponent(isl.id)}/sync`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        });
+        const j = await r.json();
+        if (j.ok) {
+          state = j.data;
+          squares.forEach(s => { const f = state.islands.find(x => x.id === s.id); if (f) s.island = f; });
+          syncMessages[isl.id] = { text: `✓ 实时同步成功，共拉取 ${j.count} 条（${j.syncedAt}）`, kind: 'ok' };
+          playChime(sq.index);
+        } else {
+          syncMessages[isl.id] = { text: `同步失败：${j.error || '未知错误'}`, kind: 'err' };
+        }
+      } catch (e) {
+        syncMessages[isl.id] = { text: `请求异常：${e.message}`, kind: 'err' };
+      }
+      pSyncBtn.classList.remove('syncing'); pSyncBtn.textContent = '↻ 刷新';
+      evaluateAllCountsAndAlerts();
+      if (activeSquare?.id === isl.id) renderPanel(activeSquare);
+    }
+
+    function transferItemToType(targetType, payload) {
+      const targetSq = squares.find(s => s.island.connector?.type === targetType);
+      if (!targetSq) return false;
+      targetSq.island.items.unshift(payload);
+      saveIslandItems(targetSq.island);
+      return true;
+    }
+
+    function renderPanel(sq) {
+      if (!sq) { panelEl.classList.remove('visible'); return; }
+      const isl = sq.island, th = sq.theme, ctype = isl.connector?.type || 'todos';
+      pKicker.textContent = (isl.en || ctype).toUpperCase();
+      pKicker.style.background = th.chipBg; pKicker.style.color = th.chipCol;
+      pTitle.textContent = isl.name;
+      pSub.textContent = isl.sub || (isl.lastSyncedAt ? `上次同步：${isl.lastSyncedAt}` : '');
+      pSyncBtn.style.display = ['email', 'feed', 'mcp'].includes(ctype) ? 'inline-flex' : 'none';
+      pBody.innerHTML = '';
+
+      if (syncMessages[isl.id]) {
+        const sm = document.createElement('div');
+        sm.className = 'sync-banner ' + (syncMessages[isl.id].kind || '');
+        sm.textContent = syncMessages[isl.id].text;
+        pBody.appendChild(sm);
+      }
+
+      if (isl.configured === false) {
+        pFoot.style.display = 'none';
+        pSyncBtn.style.display = 'none';
+        const box = document.createElement('div'); box.className = 'empty-box';
+        box.innerHTML = `<p><strong>🌱 这是一块刚冒出来的新空岛！</strong><br/>给它起个名字、挑几件世界风格 3D 家具，再决定它要连接什么能力：</p>`;
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; margin-top:4px;';
+        [
+          ['✉️ 连接各种邮箱', 'email'],
+          ['📰 连接实时资讯源', 'feed'],
+          ['🔌 接入 MCP 工具', 'mcp'],
+          ['🌿 定时红灯任务', 'tasks'],
+          ['🍵 打卡待办清单', 'todos'],
+          ['🏡 打开 3D 家具图鉴', null],
+        ].forEach(([lbl, ct]) => {
+          const btn = document.createElement('button');
+          btn.className = 'mini-btn' + (ct === null ? ' primary' : '');
+          btn.style.justifyContent = 'center'; btn.style.padding = '8px 10px';
+          btn.textContent = lbl;
+          btn.onclick = () => {
+            openBuilderModal(isl, ct === null ? 'decor' : 'service');
+            if (ct) switchConnTab(ct);
+          };
+          grid.appendChild(btn);
+        });
+        box.appendChild(grid);
+        if (state.islands.length > 1) {
+          const bDel = document.createElement('button');
+          bDel.className = 'btn-danger';
+          bDel.style.cssText = 'width:100%; margin-top:6px;';
+          bDel.textContent = '移除这块空岛（点错了可一键删掉）';
+          bDel.onclick = async () => {
+            const r = await fetch(`/api/islands/${encodeURIComponent(isl.id)}`, { method: 'DELETE' });
+            const j = await r.json();
+            if (j.ok) {
+              state = j.data; activeSquare = null; panelEl.classList.remove('visible');
+              playChime(0); rebuildPlaza();
+            }
+          };
+          box.appendChild(bDel);
+        }
+        pBody.appendChild(box);
+        if (!panelDismissed) panelEl.classList.add('visible');
+        return;
+      }
+
+      if (ctype === 'email' || ctype === 'feed' || ctype === 'mcp') {
+        pFoot.style.display = 'none';
+        const all = isl.items || [];
+        const mode = filterModes[isl.id] || 'unread';
+        const unreadCnt = all.filter(x => !x.read).length;
+
+        if (all.length > 0) {
+          const bar = document.createElement('div'); bar.className = 'filter-bar';
+          bar.innerHTML = `<div class="filter-pills">
+            <button class="f-pill ${mode === 'unread' ? 'active' : ''}" data-m="unread">未读 (${unreadCnt})</button>
+            <button class="f-pill ${mode === 'all' ? 'active' : ''}" data-m="all">全部 (${all.length})</button>
+          </div>`;
+          bar.querySelectorAll('.f-pill').forEach(b => b.onclick = () => { filterModes[isl.id] = b.dataset.m; renderPanel(sq); });
+          if (unreadCnt > 0) {
+            const ba = document.createElement('button'); ba.className = 'mini-btn'; ba.textContent = '全部已读';
+            ba.onclick = () => { all.forEach(x => x.read = true); playChime(sq.index); saveIslandItems(isl); };
+            bar.appendChild(ba);
+          }
+          pBody.appendChild(bar);
+        }
+
+        const list = mode === 'unread' ? all.filter(x => !x.read) : [...all].sort((a,b) => (a.read?1:0)-(b.read?1:0));
+        if (!all.length) {
+          const box = document.createElement('div'); box.className = 'empty-box';
+          const tip = ctype === 'email'
+            ? (isl.connector?.user ? `已配置 ${isl.connector.user}，点击下方立即走 IMAP 实时拉取最新收件箱。` : '尚未登录邮箱！点击下方按钮，可视化选择 QQ / 163 / Gmail / Outlook / 企业邮即可直连。')
+            : (ctype === 'mcp' ? '配置好 MCP Server 命令或 HTTP 地址后，点击同步即可实时执行并展示结果。' : `已指向 ${isl.connector?.url || '资讯源'}，点击下方立即实时抓取最新条目。`);
+          box.innerHTML = `<p>${tip}</p>`;
+          const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '8px';
+          if (ctype === 'email' && !isl.connector?.user) {
+            const bCfg = document.createElement('button'); bCfg.className = 'mini-btn primary'; bCfg.textContent = '✉️ 立即登录邮箱';
+            bCfg.onclick = () => openBuilderModal(isl, 'service'); row.appendChild(bCfg);
+          } else {
+            const bSync = document.createElement('button'); bSync.className = 'mini-btn primary'; bSync.textContent = '↻ 立即实时同步';
+            bSync.onclick = () => triggerLiveSync(sq); row.appendChild(bSync);
+            const bCfg = document.createElement('button'); bCfg.className = 'mini-btn'; bCfg.textContent = '⚙ 更换配置';
+            bCfg.onclick = () => openBuilderModal(isl, 'service'); row.appendChild(bCfg);
+          }
+          box.appendChild(row); pBody.appendChild(box);
+        } else if (!list.length) {
+          pBody.innerHTML += '<div class="empty-box"><p>未读条目已全部清空！可切到「全部」回看，或点右上角「↻ 刷新」拉最新数据。</p></div>';
+        } else {
+          list.forEach(it => {
+            const card = document.createElement('div'); card.className = 'item-card' + (it.read ? ' read' : '');
+            const leftMeta = it.sender || it.category || it.meta || ctype.toUpperCase();
+            const rightMeta = it.heat ? `<span class="item-heat">${it.heat}°</span>` : `<span class="item-meta">${it.date || ''}</span>`;
+            const titleTxt = it.subject || it.title || '(无标题)';
+            const noteTxt = it.snippet || it.summary || it.note || '';
+            card.innerHTML = `
+              <div class="item-top"><span class="item-meta">${leftMeta}</span>${rightMeta}</div>
+              <div class="item-title">${titleTxt}</div>
+              ${noteTxt ? `<div class="item-note">${noteTxt}</div>` : ''}
+              <div class="item-acts"></div>
+            `;
+            const acts = card.querySelector('.item-acts');
+            const bRead = document.createElement('button'); bRead.className = 'mini-btn'; bRead.textContent = it.read ? '↺ 未读' : '✓ 已读';
+            bRead.onclick = () => {
+              const becameRead = !it.read;
+              it.read = !it.read; playChime(sq.index); saveIslandItems(isl);
+              if (becameRead) awardProgression(ctype === 'email' ? 'email_read' : 'news_read');
+            };
+            acts.appendChild(bRead);
+            if (it.url) {
+              const a = document.createElement('a'); a.className = 'mini-btn primary';
+              a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+              a.textContent = ctype === 'email' ? '打开邮箱' : '阅读原文';
+              acts.appendChild(a);
+            }
+            if (squares.some(s => s.island.connector?.type === 'todos')) {
+              const bTd = document.createElement('button'); bTd.className = 'mini-btn'; bTd.textContent = '+ 待办';
+              bTd.onclick = () => {
+                it.read = true; saveIslandItems(isl);
+                transferItemToType('todos', { id: 'td_' + Date.now(), title: `${leftMeta}: ${titleTxt}`, note: noteTxt, url: it.url, due: it.date || isl.name, done: false });
+                playChime(0);
+              };
+              acts.appendChild(bTd);
+            }
+            if (squares.some(s => s.island.connector?.type === 'tasks')) {
+              const bAc = document.createElement('button'); bAc.className = 'mini-btn'; bAc.textContent = '+ 进行中';
+              bAc.onclick = () => {
+                it.read = true; saveIslandItems(isl);
+                transferItemToType('tasks', { id: 'act_' + Date.now(), title: `${leftMeta}: ${titleTxt}`, note: noteTxt, url: it.url, tag: isl.name, progress: 0 });
+                playChime(1);
+              };
+              acts.appendChild(bAc);
+            }
+            pBody.appendChild(card);
+          });
+        }
+      } else if (ctype === 'tasks') {
+        pFoot.style.display = 'flex'; pTimeIn.style.display = 'block';
+        pInput.placeholder = '输入事项（如“16:30 评审会”或右侧选时间）...';
+        if (!(isl.items || []).length) {
+          pBody.innerHTML += '<div class="empty-box"><p>当前没有进行中事项。<br/>在下方输入并可选标注截止时间，临近 30 分钟自动亮起红灯警告。</p></div>';
+        }
+        (isl.items || []).forEach(item => {
+          const urg = getUrgencyInfo(item);
+          const card = document.createElement('div'); card.className = 'item-card' + (urg?.urgent ? ' urgent-ev' : '');
+          const rightBadge = urg ? (urg.urgent ? `<span class="urgent-chip">${urg.label}</span>` : `<span class="item-meta">${urg.label}</span>`) : '';
+          card.innerHTML = `
+            <div class="item-top"><span class="item-meta">${item.tag || '进行中'}</span>${rightBadge}</div>
+            <div class="item-title">${item.title}</div>
+            ${item.note ? `<div class="item-note">${item.note}</div>` : ''}
+            <div class="prog-row"><div class="prog-track"><div class="prog-bar" style="width:${item.progress || 0}%"></div></div><span class="prog-val">${item.progress || 0}%</span></div>
+            <div class="item-acts"></div>
+          `;
+          const acts = card.querySelector('.item-acts');
+          if (item.url) {
+            const a = document.createElement('a'); a.className = 'mini-btn primary'; a.href = item.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '打开链接'; acts.appendChild(a);
+          }
+          const tp = document.createElement('input'); tp.type = 'time'; tp.className = 'time-inline'; tp.value = fmtHHMM(item.dueAt);
+          tp.onchange = () => {
+            if (!tp.value) delete item.dueAt;
+            else { const [h,m] = tp.value.split(':').map(Number); const d = new Date(); d.setHours(h,m,0,0); item.dueAt = d.toISOString(); }
+            saveIslandItems(isl);
+          };
+          const b1 = document.createElement('button'); b1.className = 'mini-btn'; b1.textContent = '+25%';
+          b1.onclick = () => { item.progress = Math.min(100, (item.progress||0) + 25); playChime(1); saveIslandItems(isl); };
+          const b2 = document.createElement('button'); b2.className = 'mini-btn'; b2.textContent = '✓ 完成';
+          b2.onclick = () => {
+            const onTime = Boolean(item.dueAt && (!urg || urg.diffMin >= 0));
+            launchCraneFrom(sq);
+            isl.items = isl.items.filter(x => x.id !== item.id);
+            playChime(3);
+            saveIslandItems(isl);
+            awardProgression('task_done', { onTime });
+          };
+          acts.append(tp, b1, b2); pBody.appendChild(card);
+        });
+      } else {
+        pFoot.style.display = 'flex'; pTimeIn.style.display = 'none';
+        pInput.placeholder = '输入待办事项，回车添加...';
+        if (!(isl.items || []).length) {
+          pBody.innerHTML += '<div class="empty-box"><p>待办清单目前是空的。<br/>在下方写下事项，完成打卡可赢取 +15 云币解锁家具。</p></div>';
+        }
+        (isl.items || []).forEach(item => {
+          const card = document.createElement('div'); card.className = 'item-card' + (item.done ? ' done' : '');
+          card.innerHTML = `
+            <div class="item-top"><span class="item-meta">${item.due || '待处理'}</span></div>
+            <div class="item-title">${item.title}</div>
+            ${item.note ? `<div class="item-note">${item.note}</div>` : ''}
+            <div class="item-acts"></div>
+          `;
+          const acts = card.querySelector('.item-acts');
+          const bDone = document.createElement('button'); bDone.className = 'mini-btn'; bDone.textContent = item.done ? '↺ 恢复' : '✓ 打卡';
+          bDone.onclick = () => {
+            const becameDone = !item.done;
+            if (becameDone) launchCraneFrom(sq);
+            item.done = !item.done; playChime(2); saveIslandItems(isl);
+            if (becameDone) awardProgression('todo_done');
+          };
+          acts.appendChild(bDone);
+          if (item.url) {
+            const a = document.createElement('a'); a.className = 'mini-btn primary'; a.href = item.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '打开链接'; acts.appendChild(a);
+          }
+          if (squares.some(s => s.island.connector?.type === 'tasks')) {
+            const bGo = document.createElement('button'); bGo.className = 'mini-btn'; bGo.textContent = '▶ 进行中';
+            bGo.onclick = () => {
+              isl.items = isl.items.filter(x => x.id !== item.id); saveIslandItems(isl);
+              transferItemToType('tasks', { id: 'act_' + Date.now(), title: item.title, note: item.note, url: item.url, tag: '待办调入', progress: 0 });
+              playChime(1);
+            };
+            acts.appendChild(bGo);
+          }
+          const bDel = document.createElement('button'); bDel.className = 'mini-btn'; bDel.textContent = '删除';
+          bDel.onclick = () => { isl.items = isl.items.filter(x => x.id !== item.id); saveIslandItems(isl); };
+          acts.appendChild(bDel); pBody.appendChild(card);
+        });
+      }
+
+      if (!panelDismissed) panelEl.classList.add('visible');
+    }
+
+    pSyncBtn.onclick = () => { if (activeSquare) triggerLiveSync(activeSquare); };
+    document.getElementById('p-edit').onclick = () => { if (activeSquare) openBuilderModal(activeSquare.island, 'decor'); };
+    document.getElementById('p-close').onclick = () => { panelDismissed = true; panelEl.classList.remove('visible'); };
+    document.getElementById('p-add-btn').onclick = () => {
+      const val = pInput.value.trim(); if (!val || !activeSquare) return;
+      const isl = activeSquare.island, ctype = isl.connector?.type || 'todos';
+      if (ctype === 'tasks') {
+        let hhmm = pTimeIn.value;
+        if (!hhmm) { const m = val.match(/(?:^|\s)([01]?\d|2[0-3])[:：]([0-5]\d)(?:\s|$)/); if (m) hhmm = `${m[1].padStart(2,'0')}:${m[2]}`; }
+        let dueAt = null;
+        if (hhmm) { const [h,m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h,m,0,0); dueAt = d.toISOString(); }
+        isl.items.unshift({ id: 'act_' + Date.now(), title: val, tag: dueAt ? '定时任务' : '进行中', progress: 0, dueAt });
+        pTimeIn.value = '';
+      } else {
+        isl.items.unshift({ id: 'td_' + Date.now(), title: val, due: '今日', done: false });
+      }
+      pInput.value = ''; playChime(activeSquare.index); saveIslandItems(isl);
+    };
+    pInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) document.getElementById('p-add-btn').click(); });
+
+    // ==========================================
+    // 9. Bottom 3-Tab Home-Decorator Dock + 33-Piece World Catalog + 4x4 Micro-Grid
+    // ==========================================
+    const dockEl = document.getElementById('studio-dock');
+    const dStatus = document.getElementById('d-status');
+    let editingIslandId = null;
+    let draftTheme = 'sky';
+    let draftDecor = []; // [{ id, slotX, slotZ, rot }]
+    let selectedDecorIdx = -1;
+    let draftConnType = 'todos';
+    let decorStyleFilter = 'all';
+
+    function switchDockTab(tabName) {
+      document.querySelectorAll('.dock-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === tabName));
+      ['config', 'service', 'decor'].forEach(k => {
+        document.getElementById(`pane-${k}`).classList.toggle('active', k === tabName);
+      });
+    }
+    document.querySelectorAll('.dock-tab').forEach(b => b.onclick = () => switchDockTab(b.dataset.dtab));
+
+    function previewDraftLive() {
+      if (!editingIslandId) return;
+      const isl = state.islands.find(x => x.id === editingIslandId);
+      if (!isl) return;
+      isl.name = document.getElementById('f-name').value.trim() || isl.name;
+      isl.en = document.getElementById('f-en').value.trim() || isl.en;
+      isl.theme = draftTheme;
+      isl.decor = draftDecor.map(d => ({ ...d }));
+      rebuildPlaza();
+      const sq = squares.find(s => s.id === editingIslandId);
+      if (sq) {
+        activeSquare = sq;
+        sq.targetPressY = -0.15;
+        tileLabels.forEach(tl => tl.el.classList.toggle('active', tl.sq === sq));
+      }
+    }
+
+    function renderDockThemes() {
+      const wrapEl = document.getElementById('f-themes'); wrapEl.innerHTML = '';
+      Object.entries(THEMES).forEach(([id, th]) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'swatch' + (draftTheme === id ? ' active' : '');
+        b.innerHTML = `<span class="sw-dot" style="background:${th.sideCol}"></span>${th.label}`;
+        b.onclick = () => { draftTheme = id; renderDockThemes(); playChime(1); previewDraftLive(); };
+        wrapEl.appendChild(b);
+      });
+    }
+
+    function populateStylePills() {
+      const box = document.getElementById('decor-styles'); box.innerHTML = '';
+      for (const st of WORLD_STYLES) {
+        const cnt = st.id === 'all' ? FURNITURE_CATALOG.length : FURNITURE_CATALOG.filter(x => x.style === st.id).length;
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'cat-pill' + (decorStyleFilter === st.id ? ' active' : '');
+        b.textContent = `${st.name} (${cnt})`;
+        b.onclick = () => {
+          decorStyleFilter = st.id;
+          populateStylePills();
+          renderDecorShelf();
+        };
+        box.appendChild(b);
+      }
+    }
+
+    function findFreeSlot(preferred = [0, 0]) {
+      const isUsed = (x, z) => draftDecor.some(d => d.slotX === x && d.slotZ === z);
+      if (!isUsed(preferred[0], preferred[1])) return preferred;
+      for (let z = 0; z < 4; z++) {
+        for (let x = 0; x < 4; x++) {
+          if (!isUsed(x, z)) return [x, z];
+        }
+      }
+      return null;
+    }
+
+    function renderMicroGrid() {
+      const gridEl = document.getElementById('micro-grid'); gridEl.innerHTML = '';
+      const rotBtn = document.getElementById('gpc-rotate');
+      const remBtn = document.getElementById('gpc-remove');
+      const titleEl = document.getElementById('gpc-title');
+      const subEl = document.getElementById('gpc-sub');
+
+      for (let z = 0; z < 4; z++) {
+        for (let x = 0; x < 4; x++) {
+          const dIdx = draftDecor.findIndex(d => d.slotX === x && d.slotZ === z);
+          const cell = document.createElement('button'); cell.type = 'button';
+          cell.className = 'mg-cell' + (dIdx >= 0 ? ' occ' : '') + (dIdx >= 0 && dIdx === selectedDecorIdx ? ' sel' : '');
+          if (dIdx >= 0) {
+            const catItem = CATALOG_MAP.get(draftDecor[dIdx].id);
+            cell.textContent = catItem?.icon || '✦';
+            cell.title = `${catItem?.name || draftDecor[dIdx].id}（旋转 ${(draftDecor[dIdx].rot || 0) * 90}°）`;
+          }
+          cell.onclick = () => {
+            if (dIdx >= 0) {
+              selectedDecorIdx = dIdx;
+              playChime(1);
+              renderMicroGrid();
+              renderDecorShelf();
+            } else if (selectedDecorIdx >= 0 && draftDecor[selectedDecorIdx]) {
+              draftDecor[selectedDecorIdx].slotX = x;
+              draftDecor[selectedDecorIdx].slotZ = z;
+              playChime(3);
+              renderMicroGrid();
+              previewDraftLive();
+            }
+          };
+          gridEl.appendChild(cell);
+        }
+      }
+
+      if (selectedDecorIdx >= 0 && draftDecor[selectedDecorIdx]) {
+        const cur = draftDecor[selectedDecorIdx];
+        const info = CATALOG_MAP.get(cur.id);
+        titleEl.textContent = `${info?.icon || ''} ${info?.name || cur.id}`;
+        subEl.textContent = `格位 (${cur.slotX + 1},${cur.slotZ + 1}) · 朝向 ${(cur.rot || 0) * 90}° · 点空位移动`;
+        rotBtn.disabled = false;
+        remBtn.disabled = false;
+      } else {
+        titleEl.textContent = '4×4 自由摆放格';
+        subEl.textContent = '点左侧家具摆放，或点格子选中再点空位移动';
+        rotBtn.disabled = true;
+        remBtn.disabled = true;
+      }
+    }
+
+    function rotateSelectedDecor() {
+      if (selectedDecorIdx < 0 || !draftDecor[selectedDecorIdx]) return;
+      draftDecor[selectedDecorIdx].rot = ((draftDecor[selectedDecorIdx].rot || 0) + 1) % 4;
+      playChime(2);
+      renderMicroGrid();
+      previewDraftLive();
+    }
+    document.getElementById('gpc-rotate').onclick = rotateSelectedDecor;
+    document.getElementById('gpc-remove').onclick = () => {
+      if (selectedDecorIdx < 0 || !draftDecor[selectedDecorIdx]) return;
+      draftDecor.splice(selectedDecorIdx, 1);
+      selectedDecorIdx = draftDecor.length ? 0 : -1;
+      playChime(0);
+      renderMicroGrid();
+      renderDecorShelf();
+      previewDraftLive();
+    };
+
+    async function unlockAndPlaceFurniture(pr) {
+      const bells = state.progression?.bells || 0;
+      if (bells < pr.cost) {
+        showToast(`★ 云币还差 ${pr.cost - bells}（完成待办/邮件/任务即可获得云币）`, 'warn');
+        playChime(0);
+        return;
+      }
+      const r = await fetch('/api/progression/unlock', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId: pr.id, cost: pr.cost }),
+      });
+      const j = await r.json();
+      if (!j.ok) { showToast(j.error || '解锁失败', 'warn'); return; }
+      state = j.data;
+      playUnlockFanfare(soundEnabled);
+      showToast(`✨ 已解锁【${pr.name}】！正在摆上空岛`, 'gold');
+      updateProgressionHUD();
+      placeOrSelectDecor(pr);
+    }
+
+    function placeOrSelectDecor(pr) {
+      const existingIdx = draftDecor.findIndex(d => d.id === pr.id);
+      if (existingIdx >= 0) {
+        selectedDecorIdx = existingIdx;
+        playChime(1);
+        renderMicroGrid();
+        renderDecorShelf();
+        return;
+      }
+      const free = findFreeSlot(pr.defaultSlot || [0, 0]);
+      if (!free) { showToast('这块空岛的 16 个格位已经摆满啦，先收回一件吧', 'warn'); return; }
+      draftDecor.push({ id: pr.id, slotX: free[0], slotZ: free[1], rot: 0 });
+      selectedDecorIdx = draftDecor.length - 1;
+      const sq = squares.find(s => s.id === editingIslandId);
+      if (sq) {
+        const px = sq.x + SLOT_COORDS[free[0]], pz = sq.z + SLOT_COORDS[free[1]];
+        for (let i = 0; i < 12; i++) spawnMote(px, sq.baseY + 0.35, pz, sq.theme.particleCol, 1.15, 1.05);
+      }
+      playChime(3);
+      renderMicroGrid();
+      renderDecorShelf();
+      previewDraftLive();
+    }
+
+    function renderDecorShelf() {
+      const wrapEl = document.getElementById('f-props'); wrapEl.innerHTML = '';
+      const unlockedSet = new Set(state.progression?.unlocked || []);
+      const filtered = decorStyleFilter === 'all'
+        ? FURNITURE_CATALOG
+        : FURNITURE_CATALOG.filter(p => p.style === decorStyleFilter);
+
+      filtered.forEach(pr => {
+        const isUnlocked = unlockedSet.has(pr.id);
+        const placedIdx = draftDecor.findIndex(d => d.id === pr.id);
+        const isPlaced = placedIdx >= 0;
+        const isSel = isPlaced && placedIdx === selectedDecorIdx;
+
+        const card = document.createElement('button'); card.type = 'button';
+        let cls = 'decor-card';
+        if (isPlaced) cls += ' placed';
+        if (isSel) cls += ' selected';
+        if (!isUnlocked) cls += pr.achId ? ' locked locked-ach' : ' locked';
+        card.className = cls;
+        card.title = pr.desc;
+
+        let tagHtml = `<span class="d-tag">${pr.styleName}</span>`;
+        if (!isUnlocked) {
+          tagHtml = pr.achId
+            ? `<span class="d-tag">🏆 ${pr.achName}</span>`
+            : `<span class="d-tag">🔒 ★ ${pr.cost} 解锁</span>`;
+        } else if (isPlaced) {
+          tagHtml = `<span class="d-tag" style="color:#2c7a4d; background:rgba(44,122,77,0.12);">点格子移动</span>`;
+        }
+
+        card.innerHTML = `
+          <span class="d-badge">✓ 已摆</span>
+          <div class="d-icon">${pr.icon}</div>
+          <div class="d-name">${pr.name}</div>
+          ${tagHtml}
+        `;
+
+        card.onclick = () => {
+          if (isUnlocked) {
+            placeOrSelectDecor(pr);
+          } else if (pr.achId) {
+            showToast(`🏆 达成成就【${pr.achName}】后自动赠送「${pr.name}」！`, 'gold');
+            achPop.classList.add('open');
+          } else {
+            unlockAndPlaceFurniture(pr);
+          }
+        };
+        wrapEl.appendChild(card);
+      });
+    }
+
+    function switchConnTab(ctype) {
+      draftConnType = ctype;
+      document.querySelectorAll('#f-conn-tabs .conn-tab').forEach(t => t.classList.toggle('active', t.dataset.ctype === ctype));
+      ['email', 'feed', 'mcp', 'tasks', 'todos'].forEach(k => {
+        document.getElementById(`conn-panel-${k}`).style.display = (k === ctype) ? 'flex' : 'none';
+      });
+      document.getElementById('m-save-sync').style.display = ['email', 'feed', 'mcp'].includes(ctype) ? 'inline-block' : 'none';
+    }
+    document.querySelectorAll('#f-conn-tabs .conn-tab').forEach(t => t.onclick = () => switchConnTab(t.dataset.ctype));
+
+    function selectEmailProvider(key) {
+      const sel = document.getElementById('c-email-provider');
+      sel.value = emailPresets[key] ? key : 'custom';
+      const p = emailPresets[sel.value] || {};
+      if (p.host) document.getElementById('c-email-host').value = p.host;
+      if (p.port) document.getElementById('c-email-port').value = p.port;
+      if (p.webmail) document.getElementById('c-email-webmail').value = p.webmail;
+      document.getElementById('c-email-hint').textContent = p.hint || '';
+      document.getElementById('c-email-adv').open = (sel.value === 'custom');
+      document.querySelectorAll('#c-email-pills .prov-pill').forEach(b => b.classList.toggle('active', b.dataset.prov === sel.value));
+    }
+
+    function populateEmailProviderSelect() {
+      const sel = document.getElementById('c-email-provider'); sel.innerHTML = '';
+      const pills = document.getElementById('c-email-pills'); pills.innerHTML = '';
+      Object.entries(emailPresets).forEach(([k, v]) => {
+        const opt = document.createElement('option'); opt.value = k; opt.textContent = v.name; sel.appendChild(opt);
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'prov-pill';
+        btn.dataset.prov = k; btn.textContent = v.name;
+        btn.onclick = () => selectEmailProvider(k);
+        pills.appendChild(btn);
+      });
+    }
+
+    document.querySelectorAll('[data-feed-preset]').forEach(b => {
+      b.onclick = () => {
+        document.getElementById('c-feed-url').value = b.dataset.feedPreset;
+        document.querySelectorAll('[data-feed-preset]').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+
+    const mcpTransSel = document.getElementById('c-mcp-transport');
+    function syncMcpTransportUI() {
+      const isHttp = mcpTransSel.value === 'http';
+      document.getElementById('c-mcp-cmd-wrap').style.display = isHttp ? 'none' : 'flex';
+      document.getElementById('c-mcp-url-wrap').style.display = isHttp ? 'flex' : 'none';
+    }
+    mcpTransSel.onchange = syncMcpTransportUI;
+
+    document.querySelectorAll('[data-mcp-preset]').forEach(b => {
+      b.onclick = () => {
+        const pk = b.dataset.mcpPreset;
+        if (pk === 'fs') { mcpTransSel.value = 'stdio'; syncMcpTransportUI(); document.getElementById('c-mcp-cmd').value = 'npx -y @modelcontextprotocol/server-filesystem .'; }
+        else if (pk === 'github') { mcpTransSel.value = 'stdio'; syncMcpTransportUI(); document.getElementById('c-mcp-cmd').value = 'npx -y @modelcontextprotocol/server-github'; }
+        else { mcpTransSel.value = 'http'; syncMcpTransportUI(); document.getElementById('c-mcp-url').focus(); }
+        document.querySelectorAll('[data-mcp-preset]').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+
+    document.getElementById('btn-mcp-discover').onclick = async () => {
+      const st = document.getElementById('c-mcp-status'), listEl = document.getElementById('c-mcp-tools');
+      st.textContent = '正在探测 tools/list...'; listEl.innerHTML = '';
+      let secretObj = {};
+      const secRaw = document.getElementById('c-mcp-secret').value.trim();
+      if (secRaw) { try { secretObj = JSON.parse(secRaw); } catch { st.textContent = 'JSON 格式有误'; return; } }
+      const transport = mcpTransSel.value;
+      try {
+        const r = await fetch('/api/mcp/discover', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            islandId: editingIslandId, transport,
+            command: document.getElementById('c-mcp-cmd').value.trim(),
+            endpoint: document.getElementById('c-mcp-url').value.trim(),
+            headers: transport === 'http' ? secretObj : undefined,
+            env: transport === 'stdio' ? secretObj : undefined,
+          }),
+        });
+        const j = await r.json();
+        if (!j.ok) { st.textContent = `探测失败：${j.error}`; return; }
+        st.textContent = `找到 ${j.tools.length} 个工具：`;
+        j.tools.forEach(t => {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'toggle-chip';
+          btn.textContent = t.name; btn.title = t.description || '';
+          btn.onclick = () => {
+            document.getElementById('c-mcp-tool').value = t.name;
+            listEl.querySelectorAll('.toggle-chip').forEach(x => x.classList.remove('active'));
+            btn.classList.add('active');
+          };
+          listEl.appendChild(btn);
+        });
+      } catch (e) { st.textContent = `探测异常：${e.message}`; }
+    };
+
+    function openBuilderModal(existingIsl = null, defaultTab = 'config') {
+      if (!existingIsl) return;
+      if (flurryAI.chatting) closeFlurryChat();
+      dStatus.textContent = ''; dStatus.className = 'dock-status';
+      editingIslandId = existingIsl.id;
+      document.getElementById('d-title').textContent = `装扮 · ${existingIsl.name}`;
+      document.getElementById('m-delete').style.display = state.islands.length > 1 ? 'inline-block' : 'none';
+
+      document.getElementById('f-name').value = existingIsl.name || '';
+      document.getElementById('f-en').value = existingIsl.en || '';
+      document.getElementById('f-sub').value = existingIsl.sub || '';
+      draftTheme = existingIsl.theme || 'sandstone';
+      draftDecor = (existingIsl.decor || []).map(d => ({ id: d.id, slotX: Number(d.slotX) || 0, slotZ: Number(d.slotZ) || 0, rot: Number(d.rot) || 0 }));
+      selectedDecorIdx = draftDecor.length ? 0 : -1;
+
+      renderDockThemes();
+      populateStylePills();
+      renderMicroGrid();
+      renderDecorShelf();
+
+      const conn = existingIsl.connector || { type: 'todos' };
+      switchConnTab(conn.type || 'todos');
+      switchDockTab(defaultTab);
+
+      selectEmailProvider(conn.provider || 'qq');
+      if (conn.host) document.getElementById('c-email-host').value = conn.host;
+      if (conn.port) document.getElementById('c-email-port').value = conn.port;
+      if (conn.webmail) document.getElementById('c-email-webmail').value = conn.webmail;
+      document.getElementById('c-email-user').value = conn.user || '';
+      const passEl = document.getElementById('c-email-pass');
+      passEl.value = '';
+      passEl.placeholder = existingIsl.hasSecret ? '已保存本机（留空不变）' : '粘贴授权码，点右上角「保存并同步」即可';
+
+      document.getElementById('c-feed-url').value = conn.url || 'https://aihot.news/all';
+      mcpTransSel.value = conn.transport || 'stdio';
+      syncMcpTransportUI();
+      document.getElementById('c-mcp-cmd').value = conn.command || '';
+      document.getElementById('c-mcp-url').value = conn.endpoint || '';
+      document.getElementById('c-mcp-tool').value = conn.toolName || '';
+      document.getElementById('c-mcp-args').value = JSON.stringify(conn.toolArgs || {});
+      document.getElementById('c-mcp-secret').value = '';
+      document.getElementById('c-mcp-tools').innerHTML = '';
+
+      panelEl.classList.remove('visible');
+      dockEl.classList.add('open');
+      document.body.classList.add('dock-open');
+    }
+
+    function closeStudioDock() {
+      dockEl.classList.remove('open');
+      document.body.classList.remove('dock-open');
+    }
+
+    async function saveModalIsland(alsoSync = false) {
+      const name = document.getElementById('f-name').value.trim() || '新空岛';
+      const en = document.getElementById('f-en').value.trim() || draftConnType.toUpperCase();
+      const sub = document.getElementById('f-sub').value.trim();
+
+      let connector = { type: draftConnType };
+      let secretPass, secretHeaders, secretEnv;
+
+      if (draftConnType === 'email') {
+        connector = {
+          type: 'email',
+          provider: document.getElementById('c-email-provider').value,
+          host: document.getElementById('c-email-host').value.trim(),
+          port: Number(document.getElementById('c-email-port').value) || 993,
+          user: document.getElementById('c-email-user').value.trim(),
+          limit: 18,
+          webmail: document.getElementById('c-email-webmail').value.trim(),
+        };
+        const pw = document.getElementById('c-email-pass').value;
+        if (pw) secretPass = pw;
+      } else if (draftConnType === 'feed') {
+        connector = { type: 'feed', url: document.getElementById('c-feed-url').value.trim(), limit: 12 };
+      } else if (draftConnType === 'mcp') {
+        let toolArgs = {};
+        try { toolArgs = JSON.parse(document.getElementById('c-mcp-args').value || '{}'); }
+        catch { dStatus.className = 'dock-status err'; dStatus.textContent = 'Tool 参数不是合法 JSON'; return; }
+        const transport = mcpTransSel.value;
+        connector = {
+          type: 'mcp', transport,
+          command: document.getElementById('c-mcp-cmd').value.trim(),
+          endpoint: document.getElementById('c-mcp-url').value.trim(),
+          toolName: document.getElementById('c-mcp-tool').value.trim(),
+          toolArgs,
+        };
+        const secRaw = document.getElementById('c-mcp-secret').value.trim();
+        if (secRaw) {
+          try {
+            const parsed = JSON.parse(secRaw);
+            if (transport === 'http') secretHeaders = parsed; else secretEnv = parsed;
+          } catch { dStatus.className = 'dock-status err'; dStatus.textContent = '凭据 JSON 格式有误'; return; }
+        }
+      }
+
+      dStatus.className = 'dock-status'; dStatus.textContent = alsoSync ? '保存并同步中...' : '保存中...';
+      const r = await fetch('/api/islands', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingIslandId, configured: true, name, en, sub, theme: draftTheme,
+          decor: draftDecor, connector, secretPass, secretHeaders, secretEnv,
+        }),
+      });
+      const j = await r.json();
+      if (!j.ok) { dStatus.className = 'dock-status err'; dStatus.textContent = j.error || '保存失败'; return; }
+
+      state = j.data;
+      rebuildPlaza();
+      celebrateAchievements(j.newlyUnlockedAch, j.newlyUnlockedItems);
+      const targetSq = squares.find(s => s.id === j.island.id);
+      if (targetSq) {
+        activeSquare = targetSq;
+        targetSq.targetPressY = -0.15;
+        tileLabels.forEach(tl => tl.el.classList.toggle('active', tl.sq === targetSq));
+      }
+
+      if (alsoSync && targetSq) {
+        const sr = await fetch(`/api/islands/${encodeURIComponent(targetSq.id)}/sync`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        });
+        const sj = await sr.json();
+        if (sj.ok) {
+          state = sj.data;
+          squares.forEach(s => { const f = state.islands.find(x => x.id === s.id); if (f) s.island = f; });
+          syncMessages[targetSq.id] = { text: `✓ 实时同步成功，共 ${sj.count} 条（${sj.syncedAt}）`, kind: 'ok' };
+          evaluateAllCountsAndAlerts();
+          closeStudioDock();
+          renderPanel(targetSq);
+        } else {
+          dStatus.className = 'dock-status err'; dStatus.textContent = `同步失败：${sj.error}`;
+        }
+      } else {
+        dStatus.className = 'dock-status ok'; dStatus.textContent = '✓ 已保存生效';
+        playChime(3);
+      }
+    }
+
+    document.getElementById('m-close').onclick = () => { closeStudioDock(); if (activeSquare) renderPanel(activeSquare); };
+    document.getElementById('m-save').onclick = () => saveModalIsland(false);
+    document.getElementById('m-save-sync').onclick = () => saveModalIsland(true);
+    document.getElementById('m-delete').onclick = async () => {
+      if (!editingIslandId) return;
+      const r = await fetch(`/api/islands/${encodeURIComponent(editingIslandId)}`, { method: 'DELETE' });
+      const j = await r.json();
+      if (j.ok) {
+        state = j.data; activeSquare = null; panelEl.classList.remove('visible');
+        closeStudioDock(); rebuildPlaza();
+      }
+    };
+
+    // ==========================================
+    // 10. WASD + Click + Double-Click Flurry & Animation Loop
+    // ==========================================
+    const playerPos = new THREE.Vector3(0, 0.08, 0);
+    let playerYaw = 0, walkTarget = null, stepTimer = 0;
+    const keys = {}; let camYaw = 0, camZoom = 1.0;
+
+    function detectSquareAt(x, z) {
+      const half = SQUARE_SIZE * 0.5 + 0.05;
+      for (const sq of squares) { if (Math.abs(x - sq.x) <= half && Math.abs(z - sq.z) <= half) return sq; }
+      return null;
+    }
+
+    function setActiveSquare(sq, silent = false) {
+      if (activeSquare === sq) return;
+      if (activeSquare) activeSquare.targetPressY = 0;
+      activeSquare = sq; panelDismissed = false;
+      tileLabels.forEach(tl => tl.el.classList.toggle('active', tl.sq === sq));
+      if (sq) {
+        sq.targetPressY = -0.15;
+        if (!silent) playChime(sq.index);
+        const py = sq.baseY + 0.08;
+        spawnRipple(playerPos.x, py, playerPos.z, sq.theme.particleCol, 2.7, 0.85);
+        for (let i = 0; i < 12; i++) spawnMote(playerPos.x, py, playerPos.z, i%2 ? sq.theme.particleCol : '#fffdf4', 1.35, 1.15);
+        if (!flurryAI.chatting && !dockEl.classList.contains('open')) renderPanel(sq);
+      } else {
+        panelEl.classList.remove('visible');
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        if (e.code === 'Escape' && flurryAI.chatting) closeFlurryChat();
+        return;
+      }
+      if (e.code === 'Escape') {
+        if (flurryAI.chatting) { closeFlurryChat(); return; }
+        if (achPop.classList.contains('open')) { achPop.classList.remove('open'); return; }
+        if (dockEl.classList.contains('open')) { closeStudioDock(); return; }
+        panelDismissed = true; panelEl.classList.remove('visible');
+        return;
+      }
+      if (dockEl.classList.contains('open')) {
+        if (e.code === 'KeyR' && document.getElementById('pane-decor').classList.contains('active')) {
+          rotateSelectedDecor();
+        }
+        return;
+      }
+      if (flurryAI.chatting) return;
+      keys[e.code] = true;
+      if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) walkTarget = null;
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+    function updatePointer(e) {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+    }
+    function pickFlurry(e) {
+      if (!flurryActor || !flurryAI.enabled) return false;
+      updatePointer(e);
+      return raycaster.intersectObjects(flurryActor.root.children, true).some(h => h.object.userData.isFlurry);
+    }
+    function pickSquare(e) {
+      updatePointer(e);
+      for (const h of raycaster.intersectObjects(worldGroup.children, true)) {
+        if (h.object.userData.sqRef) return h.object.userData.sqRef;
+      }
+      return null;
+    }
+    function pickGhost(e) {
+      updatePointer(e);
+      for (const h of raycaster.intersectObjects(ghostGroup.children, false)) {
+        if (h.object.userData.ghostRef) return h.object.userData.ghostRef;
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      hoveringFlurry = pickFlurry(e);
+      if (hoveringFlurry) {
+        hoveredSquare = null; hoveredGhost = null;
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      hoveredSquare = pickSquare(e);
+      hoveredGhost = hoveredSquare ? null : pickGhost(e);
+      renderer.domElement.style.cursor = (hoveredSquare || hoveredGhost) ? 'pointer' : 'default';
+    });
+
+    renderer.domElement.addEventListener('dblclick', (e) => {
+      if (pickFlurry(e)) {
+        e.preventDefault();
+        openFlurryChat();
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (pickFlurry(e)) {
+        // Single-click gives a cute greeting hop; double-click opens her AI speech bubble!
+        if (!flurryAI.chatting) {
+          flurryAI.joyHop = 0.85;
+          triggerFlurryEmote('♡', '#e36b88', 1.4);
+          playFlurryReactionSound('shy', soundEnabled);
+        }
+        return;
+      }
+      const sq = pickSquare(e);
+      if (sq) {
+        if (flurryAI.chatting) closeFlurryChat();
+        walkTarget = new THREE.Vector3(sq.x, 0, sq.z + 0.35);
+        panelDismissed = false;
+        if (dockEl.classList.contains('open')) {
+          openBuilderModal(sq.island, document.querySelector('.dock-tab.active')?.dataset.dtab || 'decor');
+          return;
+        }
+        if (sq === activeSquare) {
+          if (sq.island.configured === false) openBuilderModal(sq.island, 'config');
+          else panelEl.classList.add('visible');
+        }
+        return;
+      }
+      const gh = pickGhost(e);
+      if (gh) sproutNewLandAt(gh);
+    });
+
+    window.addEventListener('wheel', (e) => {
+      if (e.target.closest && (e.target.closest('#panel') || e.target.closest('#studio-dock') || e.target.closest('#flurry-bubble') || e.target.closest('#ach-popover'))) return;
+      camZoom = Math.max(0.70, Math.min(1.55, camZoom + e.deltaY * 0.0007));
+    }, { passive: true });
+
+    document.getElementById('btn-sound').onclick = (e) => {
+      soundEnabled = !soundEnabled;
+      e.currentTarget.textContent = soundEnabled ? '音效 · 开' : '音效 · 关';
+      if (soundEnabled) playTypewriterKey('enter', true);
+    };
+    document.getElementById('btn-reset').onclick = () => {
+      if (flurryAI.chatting) closeFlurryChat();
+      camYaw = 0; camZoom = 1.0; walkTarget = new THREE.Vector3(0, 0, 0);
+    };
+
+    const clock = new THREE.Clock(), dummy = new THREE.Object3D(), camLook = new THREE.Vector3(0,0.2,0), projV = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
+      skyUniforms.time.value = t;
+
+      const lf = Math.min(1, dt * 3.0);
+      skyUniforms.zenith.value.lerp(tmpCol.set(activeLightPreset.zenith), lf);
+      skyUniforms.midSky.value.lerp(tmpCol.set(activeLightPreset.midSky), lf);
+      skyUniforms.horizon.value.lerp(tmpCol.set(activeLightPreset.horizon), lf);
+      skyUniforms.lower.value.lerp(tmpCol.set(activeLightPreset.lower), lf);
+      skyUniforms.deepMist.value.lerp(tmpCol.set(activeLightPreset.deepMist), lf);
+      skyUniforms.cloudCol.value.lerp(tmpCol.set(activeLightPreset.cloudCol), lf);
+      ghibliCloudMat.uniforms.topCol.value.lerp(tmpCol.set(activeLightPreset.cloudCol), lf);
+      ghibliCloudMat.uniforms.shadowCol.value.lerp(tmpCol.set(activeLightPreset.lower), lf);
+      ghibliCloudMat.uniforms.skyCol.value.lerp(tmpCol.set(activeLightPreset.lower), lf);
+      scene.fog.color.lerp(tmpCol.set(activeLightPreset.fog), lf);
+      sunLight.color.lerp(tmpCol.set(activeLightPreset.sunCol), lf);
+      sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, activeLightPreset.sunInt, lf);
+      sunLight.position.lerp(new THREE.Vector3(...activeLightPreset.sunPos), lf);
+      hemiLight.color.lerp(tmpCol.set(activeLightPreset.hemiSky), lf);
+      hemiLight.groundColor.lerp(tmpCol.set(activeLightPreset.hemiGnd), lf);
+      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, activeLightPreset.hemiInt, lf);
+      rimLight.color.lerp(tmpCol.set(activeLightPreset.rimCol), lf);
+      rimLight.intensity = THREE.MathUtils.lerp(rimLight.intensity, activeLightPreset.rimInt, lf);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, activeLightPreset.exp, lf);
+
+      if (keys['KeyQ']) camYaw = Math.max(-0.58, camYaw - dt * 1.1);
+      if (keys['KeyE']) camYaw = Math.min( 0.58, camYaw + dt * 1.1);
+
+      let inX = 0, inZ = 0;
+      if (keys['KeyW'] || keys['ArrowUp'])    inZ -= 1;
+      if (keys['KeyS'] || keys['ArrowDown'])  inZ += 1;
+      if (keys['KeyA'] || keys['ArrowLeft'])  inX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) inX += 1;
+
+      let vx = 0, vz = 0;
+      if (inX !== 0 || inZ !== 0) {
+        const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+        vx = inX * cy + inZ * sy; vz = -inX * sy + inZ * cy;
+      } else if (walkTarget) {
+        const dx = walkTarget.x - playerPos.x, dz = walkTarget.z - playerPos.z, dist = Math.hypot(dx, dz);
+        if (dist > 0.10) { vx = dx / dist; vz = dz / dist; } else walkTarget = null;
+      }
+
+      const moving = (vx !== 0 || vz !== 0);
+      const sqUnderNow = detectSquareAt(playerPos.x, playerPos.z);
+      const groundY = (sqUnderNow ? (sqUnderNow.baseY + sqUnderNow.pressY) : -0.02) + 0.08;
+
+      if (moving) {
+        const len = Math.hypot(vx, vz); vx /= len; vz /= len;
+        const spd = 4.8 * dt;
+        playerPos.x = THREE.MathUtils.clamp(playerPos.x + vx * spd, plazaBounds.minX, plazaBounds.maxX);
+        playerPos.z = THREE.MathUtils.clamp(playerPos.z + vz * spd, plazaBounds.minZ, plazaBounds.maxZ);
+        const targetYaw = Math.atan2(vx, vz);
+        let diff = targetYaw - playerYaw;
+        while (diff > Math.PI) diff -= Math.PI*2; while (diff < -Math.PI) diff += Math.PI*2;
+        playerYaw += diff * Math.min(1, dt * 12);
+
+        const pCol = sqUnderNow ? sqUnderNow.theme.particleCol : '#fffdf4';
+        if (Math.random() < 0.72) spawnMote(playerPos.x - vx*0.16, groundY, playerPos.z - vz*0.16, Math.random()<0.55 ? pCol : '#fffcf0', 0.9, 1.0);
+        stepTimer += dt;
+        if (stepTimer >= 0.18) { stepTimer = 0; spawnRipple(playerPos.x, groundY, playerPos.z, pCol, 1.65, 0.52); spawnMote(playerPos.x, groundY, playerPos.z, '#fff7dc', 1.1, 1.1); }
+      } else stepTimer = 0.14;
+
+      const sqUnder = detectSquareAt(playerPos.x, playerPos.z);
+      if (sqUnder !== activeSquare) setActiveSquare(sqUnder);
+
+      const walkBob = moving ? Math.abs(Math.sin(t * 11)) * 0.08 : Math.sin(t * 2.6) * 0.018;
+      player.position.set(playerPos.x, groundY + walkBob, playerPos.z);
+      player.rotation.y = playerYaw;
+      spiritBody.rotation.x = THREE.MathUtils.lerp(spiritBody.rotation.x, moving ? 0.14 : 0.0, dt * 10);
+      lanternGroup.rotation.z = Math.sin(t * 3.2) * 0.05 + (moving ? -0.10 : 0);
+      courierLight.intensity = 0.96 + Math.sin(t * 5.0) * 0.08;
+
+      // Update Autonomous AI Flurry (雪美) + 8-Expression Choreography + Bubble Projection
+      if (flurryActor && flurryAI.enabled && squares.length) {
+        if (flurryAI.greetCooldown > 0) flurryAI.greetCooldown -= dt;
+        const distToPlayer = Math.hypot(playerPos.x - flurryAI.pos.x, playerPos.z - flurryAI.pos.z);
+
+        // Collision avoidance so Flurry never merges into the Cloud Courier
+        if (distToPlayer < 0.95 && distToPlayer > 0.001) {
+          const push = (0.95 - distToPlayer) * 0.5;
+          flurryAI.pos.x -= ((playerPos.x - flurryAI.pos.x) / distToPlayer) * push;
+          flurryAI.pos.z -= ((playerPos.z - flurryAI.pos.z) / distToPlayer) * push;
+        }
+
+        let fMoving = false;
+        if (flurryAI.chatting) {
+          // Turn smoothly toward the camera so user enjoys all 8 live facial expressions!
+          const faceCamYaw = Math.atan2(camera.position.x - flurryAI.pos.x, camera.position.z - flurryAI.pos.z);
+          let dy = faceCamYaw - flurryAI.yaw;
+          while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+          flurryAI.yaw += dy * Math.min(1, dt * 9);
+        } else {
+          // Periodic natural blinking while patrolling
+          flurryAI.blinkTimer -= dt;
+          if (flurryAI.state === 'snooze') {
+            flurryActor.setExpression('sleepy');
+          } else if (flurryAI.blinkTimer <= 0) {
+            flurryAI.blinking = !flurryAI.blinking;
+            flurryActor.setExpression(flurryAI.blinking ? 'blink' : (flurryAI.state === 'greet' ? 'happy' : 'neutral'));
+            flurryAI.blinkTimer = flurryAI.blinking ? 0.14 : (2.4 + Math.random() * 2.8);
+          }
+
+          if (distToPlayer < 1.60 && flurryAI.greetCooldown <= 0) {
+            flurryAI.greetCooldown = 9.0;
+            flurryAI.state = 'greet'; flurryAI.stateTimer = 2.4; flurryAI.waypoints = [];
+            flurryAI.joyHop = 1.0;
+            flurryAI.yaw = Math.atan2(playerPos.x - flurryAI.pos.x, playerPos.z - flurryAI.pos.z);
+            flurryActor.setExpression('happy');
+            triggerFlurryEmote('♡', '#e36b88', 1.85);
+          }
+
+          if (flurryAI.state === 'walk' && flurryAI.waypoints.length) {
+            const wp = flurryAI.waypoints[0];
+            const dx = wp.x - flurryAI.pos.x, dz = wp.z - flurryAI.pos.z, d = Math.hypot(dx, dz);
+            if (d > 0.12) {
+              fMoving = true;
+              const fSpd = 1.68 * dt;
+              flurryAI.pos.x += (dx / d) * fSpd;
+              flurryAI.pos.z += (dz / d) * fSpd;
+              const targetY = Math.atan2(dx, dz);
+              let dy = targetY - flurryAI.yaw;
+              while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+              flurryAI.yaw += dy * Math.min(1, dt * 8);
+              flurryAI.stepPuff += dt;
+              if (flurryAI.stepPuff > 0.25) {
+                flurryAI.stepPuff = 0;
+                const fSq = detectSquareAt(flurryAI.pos.x, flurryAI.pos.z);
+                spawnMote(flurryAI.pos.x, (fSq ? fSq.group.position.y : -0.02) + 0.08, flurryAI.pos.z, Math.random() < 0.5 ? '#fffdf8' : '#ffd8e4', 0.55, 0.72);
+              }
+            } else {
+              flurryAI.waypoints.shift();
+              if (!flurryAI.waypoints.length) {
+                const roll = Math.random();
+                if (roll < 0.24) {
+                  flurryAI.state = 'snooze'; flurryAI.stateTimer = 5.5 + Math.random() * 3.5; flurryAI.snoozeTick = 0.3;
+                } else {
+                  flurryAI.state = 'idle'; flurryAI.stateTimer = 3.2 + Math.random() * 3.8;
+                  flurryAI.headLookTarget = (Math.random() - 0.5) * 0.6;
+                  if (roll > 0.50) {
+                    flurryAI.joyHop = 0.85;
+                    const emotes = [['♪', '#4c94c4'], ['✿', '#e07294'], ['❄', '#5fa8d3'], ['✨', '#d99a4a']];
+                    const pk = emotes[Math.floor(Math.random() * emotes.length)];
+                    triggerFlurryEmote(pk[0], pk[1], 1.7);
+                  }
+                }
+              }
+            }
+          } else {
+            flurryAI.stateTimer -= dt;
+            if (flurryAI.state === 'snooze') {
+              flurryAI.snoozeTick -= dt;
+              if (flurryAI.snoozeTick <= 0) { flurryAI.snoozeTick = 2.3; triggerFlurryEmote('zZz', '#6a98c4', 1.9); }
+            } else if (flurryAI.state === 'idle' && Math.random() < dt * 0.55) {
+              flurryAI.headLookTarget = (Math.random() - 0.5) * 0.75;
+            }
+            if (flurryAI.stateTimer <= 0) {
+              if (flurryAI.state === 'snooze') { flurryAI.joyHop = 0.85; triggerFlurryEmote('!', '#e06b57', 1.0); }
+              flurryAI.headLookTarget = 0;
+              pickFlurryNextPatrol();
+            }
+          }
+        }
+
+        if (flurryAI.joyHop > 0) flurryAI.joyHop = Math.max(0, flurryAI.joyHop - dt * 2.3);
+        const fSqNow = detectSquareAt(flurryAI.pos.x, flurryAI.pos.z);
+        const fGroundY = (fSqNow ? fSqNow.group.position.y : -0.02) + 0.08;
+        const fJoyY = Math.sin(flurryAI.joyHop * Math.PI) * 0.28;
+        const fTalkBounce = flurryAI.speaking ? Math.abs(Math.sin(t * 14)) * 0.045 : 0;
+        const fBob = fMoving ? Math.abs(Math.sin(t * 10.5)) * 0.09 : fTalkBounce;
+
+        flurryActor.root.position.set(flurryAI.pos.x, fGroundY + fBob + fJoyY, flurryAI.pos.z);
+        flurryActor.root.rotation.y = flurryAI.yaw;
+
+        // Articulated 3D Limbs / Expressions Choreography
+        const walkPhase = Math.sin(t * 10.5);
+        if (flurryActor.glbRoot) {
+          let tz = 0, tx = 0, sqS = Math.sin(t * 2.5) * 0.015;
+          if (flurryAI.chatting) {
+            const m = flurryAI.chatMood;
+            if (m === 'happy' || m === 'proud') {
+              tz = Math.sin(t * 9.5) * 0.14;
+              tx = -0.05;
+              sqS = Math.abs(Math.sin(t * 11)) * 0.075;
+            } else if (m === 'shy') {
+              tz = Math.sin(t * 5.2) * 0.16;
+              tx = 0.11;
+              sqS = -0.03 + Math.sin(t * 6) * 0.02;
+            } else if (m === 'surprised') {
+              tz = Math.sin(t * 18) * 0.05;
+              tx = -0.10;
+              sqS = 0.09 + Math.sin(t * 14) * 0.04;
+            } else if (m === 'thinking') {
+              tz = 0.22 + Math.sin(t * 2.2) * 0.03;
+              tx = -0.06;
+              sqS = 0.01;
+            } else if (m === 'worried') {
+              tz = Math.sin(t * 26) * 0.055;
+              tx = 0.10;
+              sqS = -0.035;
+            } else if (m === 'sleepy') {
+              tz = 0.12;
+              tx = 0.16 + Math.sin(t * 1.8) * 0.06;
+              sqS = -0.02 + Math.sin(t * 1.8) * 0.025;
+            } else if (flurryAI.speaking) {
+              tz = Math.sin(t * 10) * 0.08;
+              sqS = Math.sin(t * 16) * 0.04;
+            }
+          } else if (fMoving) {
+            tz = walkPhase * 0.14;
+            tx = 0.06;
+            sqS = Math.sin(t * 21) * 0.055;
+          } else if (flurryAI.state === 'snooze') {
+            tz = 0.11;
+            tx = 0.14 + Math.sin(t * 1.6) * 0.05;
+            sqS = -0.02 + Math.sin(t * 1.6) * 0.02;
+          } else if (flurryAI.joyHop > 0) {
+            sqS = Math.sin(flurryAI.joyHop * Math.PI) * 0.085;
+          }
+          flurryActor.glbRoot.rotation.z = THREE.MathUtils.lerp(flurryActor.glbRoot.rotation.z, tz, dt * 10);
+          flurryActor.glbRoot.rotation.x = THREE.MathUtils.lerp(flurryActor.glbRoot.rotation.x, tx, dt * 9);
+          flurryActor.glbRoot.scale.set(1 - sqS * 0.45, 1 + sqS, 1 - sqS * 0.45);
+        } else if (flurryAI.chatting) {
+          const m = flurryAI.chatMood;
+          flurryActor.legL.rotation.x = THREE.MathUtils.lerp(flurryActor.legL.rotation.x, 0, dt * 10);
+          flurryActor.legR.rotation.x = THREE.MathUtils.lerp(flurryActor.legR.rotation.x, 0, dt * 10);
+          if (m === 'happy' || m === 'proud') {
+            const wv = Math.sin(t * 14) * 0.22;
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, -1.05 + wv, dt * 10);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z,  1.05 - wv, dt * 10);
+            flurryActor.headGroup.rotation.z = Math.sin(t * 7) * 0.09;
+            flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, -0.05, dt * 8);
+          } else if (m === 'shy') {
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, -0.35, dt * 8);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z,  0.35, dt * 8);
+            flurryActor.headGroup.rotation.z = Math.sin(t * 5) * 0.14;
+            flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, 0.08, dt * 8);
+          } else if (m === 'thinking') {
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, 0, dt * 8);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z, 0.85, dt * 8);
+            flurryActor.headGroup.rotation.z = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.z, 0.22, dt * 6);
+            flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, -0.08, dt * 6);
+          } else if (m === 'worried') {
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, -0.25, dt * 8);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z,  0.25, dt * 8);
+            flurryActor.headGroup.rotation.z = Math.sin(t * 22) * 0.04;
+            flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, 0.12, dt * 8);
+          } else if (m === 'sleepy') {
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, 0, dt * 6);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z, 0, dt * 6);
+            flurryActor.headGroup.rotation.x = 0.16 + Math.sin(t * 1.8) * 0.05;
+            flurryActor.headGroup.rotation.z = 0.12;
+          } else {
+            flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, flurryAI.speaking ? -0.45 : 0, dt * 8);
+            flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z, flurryAI.speaking ?  0.45 : 0, dt * 8);
+            flurryActor.headGroup.rotation.z = Math.sin(t * 4) * 0.05;
+            flurryActor.headGroup.rotation.x = 0;
+          }
+          flurryActor.headGroup.rotation.y = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.y, 0, dt * 8);
+        } else if (fMoving) {
+          flurryActor.legL.rotation.x =  walkPhase * 0.55;
+          flurryActor.legR.rotation.x = -walkPhase * 0.55;
+          flurryActor.armL.rotation.x = -walkPhase * 0.50;
+          flurryActor.armR.rotation.x =  walkPhase * 0.50;
+          flurryActor.armL.rotation.z = 0; flurryActor.armR.rotation.z = 0;
+          flurryActor.headGroup.rotation.z = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.z, walkPhase * 0.09, dt * 10);
+          flurryActor.headGroup.rotation.y = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.y, 0, dt * 8);
+          flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, 0.06, dt * 8);
+          flurryActor.tail.position.x = Math.sin(t * 16) * 0.025;
+        } else if (flurryAI.state === 'greet' || flurryAI.joyHop > 0) {
+          const wave = Math.sin(t * 16) * 0.22;
+          flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, -1.1 + wave, dt * 12);
+          flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z,  1.1 - wave, dt * 12);
+          flurryActor.legL.rotation.x = THREE.MathUtils.lerp(flurryActor.legL.rotation.x, 0, dt * 10);
+          flurryActor.legR.rotation.x = THREE.MathUtils.lerp(flurryActor.legR.rotation.x, 0, dt * 10);
+          flurryActor.headGroup.rotation.z = Math.sin(t * 8) * 0.08;
+        } else if (flurryAI.state === 'snooze') {
+          flurryActor.armL.rotation.x = THREE.MathUtils.lerp(flurryActor.armL.rotation.x, 0, dt * 6);
+          flurryActor.armR.rotation.x = THREE.MathUtils.lerp(flurryActor.armR.rotation.x, 0, dt * 6);
+          flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, 0, dt * 6);
+          flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z, 0, dt * 6);
+          flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, 0.16 + Math.sin(t * 1.6) * 0.05, dt * 5);
+          flurryActor.headGroup.rotation.z = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.z, 0.12, dt * 5);
+        } else {
+          flurryActor.legL.rotation.x = THREE.MathUtils.lerp(flurryActor.legL.rotation.x, 0, dt * 8);
+          flurryActor.legR.rotation.x = THREE.MathUtils.lerp(flurryActor.legR.rotation.x, 0, dt * 8);
+          flurryActor.armL.rotation.x = THREE.MathUtils.lerp(flurryActor.armL.rotation.x, 0, dt * 8);
+          flurryActor.armR.rotation.x = THREE.MathUtils.lerp(flurryActor.armR.rotation.x, 0, dt * 8);
+          flurryActor.armL.rotation.z = THREE.MathUtils.lerp(flurryActor.armL.rotation.z, 0, dt * 8);
+          flurryActor.armR.rotation.z = THREE.MathUtils.lerp(flurryActor.armR.rotation.z, 0, dt * 8);
+          flurryActor.headGroup.rotation.y = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.y, flurryAI.headLookTarget, dt * 4);
+          flurryActor.headGroup.rotation.z = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.z, flurryAI.headLookTarget * 0.18, dt * 4);
+          flurryActor.headGroup.rotation.x = THREE.MathUtils.lerp(flurryActor.headGroup.rotation.x, Math.sin(t * 2.4) * 0.03, dt * 6);
+        }
+
+        if (flurryAI.emoteLife > 0) {
+          flurryAI.emoteLife = Math.max(0, flurryAI.emoteLife - dt);
+          const p = 1 - flurryAI.emoteLife / flurryAI.emoteMax;
+          const sc = p < 0.18 ? (p / 0.18) * 0.44 : (p > 0.78 ? ((1 - p) / 0.22) * 0.40 : 0.40 + Math.sin(p * 8) * 0.02);
+          flurryActor.emoteSprite.scale.set(sc, sc, 1);
+          flurryActor.emoteSprite.position.set(0.44, 1.34 + p * 0.28, 0.06);
+          flurryActor.emoteMat.opacity = p > 0.75 ? (1 - p) / 0.25 : Math.min(1, p * 6);
+        } else {
+          flurryActor.emoteMat.opacity = 0;
+        }
+
+        // Project Flurry's floating speech bubble OR hover tooltip cleanly above her head
+        projV.set(flurryAI.pos.x, fGroundY + 1.48, flurryAI.pos.z).project(camera);
+        const sx = (projV.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projV.y * 0.5 + 0.5) * window.innerHeight;
+        if (flurryAI.chatting) {
+          const bw = fbEl.offsetWidth || Math.min(338, window.innerWidth - 28);
+          const bh = fbEl.offsetHeight || 220;
+          const clampedX = Math.max(bw / 2 + 16, Math.min(window.innerWidth - bw / 2 - 16, sx));
+          const clampedY = Math.max(bh + 28, Math.min(window.innerHeight - 86, sy - 10));
+          fbEl.style.left = `${clampedX}px`;
+          fbEl.style.top  = `${clampedY}px`;
+        } else if (hoveringFlurry && !dockEl.classList.contains('open')) {
+          fbHoverTip.style.left = `${sx}px`;
+          fbHoverTip.style.top  = `${sy - 8}px`;
+          fbHoverTip.classList.add('show');
+        } else {
+          fbHoverTip.classList.remove('show');
+        }
+      }
+
+      // Particles, ripples, petals
+      for (let i = 0; i < MOTE_MAX; i++) {
+        const m = motes[i];
+        if (m.life > 0) {
+          m.life -= dt; const k = Math.max(0, m.life / m.maxLife);
+          m.pos.x += (m.vel.x + Math.sin(t*4 + m.spin)*0.25)*dt; m.pos.y += m.vel.y*dt; m.pos.z += (m.vel.z + Math.cos(t*3.8 + m.spin)*0.25)*dt;
+          m.vel.multiplyScalar(1 - dt*1.6);
+          dummy.position.copy(m.pos); dummy.rotation.set(t*2.2+m.spin, t*2.8+m.spin, 0); dummy.scale.setScalar(Math.sin(k*Math.PI)*m.size);
+        } else { dummy.position.set(0,-30,0); dummy.scale.setScalar(0.001); }
+        dummy.updateMatrix(); moteInst.setMatrixAt(i, dummy.matrix);
+      }
+      moteInst.instanceMatrix.needsUpdate = true;
+
+      for (const rp of ripples) {
+        if (rp.life > 0) { rp.life -= dt; const p = 1 - Math.max(0, rp.life/rp.maxLife); rp.mesh.scale.setScalar(0.35 + p*rp.maxScale); rp.mat.opacity = (1-p)*(1-p)*0.58; }
+        else rp.mat.opacity = 0;
+      }
+
+      for (let i = 0; i < PETAL_COUNT; i++) {
+        const pt = petals[i];
+        if (petalZones.length) {
+          const zc = petalZones[i % petalZones.length];
+          pt.y -= pt.spdY * dt; pt.x += Math.sin(t*1.4 + pt.phase)*0.14*dt; pt.z += Math.cos(t*1.1 + pt.phase)*0.10*dt;
+          if (pt.y < 0.18 || Math.abs(pt.x - zc.x) > 1.8) { pt.y = 2.0 + Math.random()*0.8; pt.x = zc.x + (Math.random()-0.5)*2.6; pt.z = zc.z + (Math.random()-0.5)*2.6; }
+          dummy.position.set(pt.x, pt.y, pt.z); dummy.rotation.set(t*1.8+pt.phase, t*1.3, pt.phase); dummy.scale.set(1.2, 0.75, 1.0);
+        } else { dummy.position.set(0,-30,0); dummy.scale.setScalar(0.001); }
+        dummy.updateMatrix(); petalInst.setMatrixAt(i, dummy.matrix);
+      }
+      petalInst.instanceMatrix.needsUpdate = true;
+
+      // Hover '+' ghost slots
+      for (const gh of ghostSlots) {
+        const isH = (gh === hoveredGhost);
+        gh.hoverVal = THREE.MathUtils.lerp(gh.hoverVal, isH ? 1.0 : 0.0, dt * 11);
+        gh.mat.opacity = gh.hoverVal * 0.90;
+        gh.mesh.position.y = 0.04 + gh.hoverVal * 0.10;
+        gh.mesh.scale.setScalar(0.92 + gh.hoverVal * 0.08);
+      }
+
+      // Dynamic islands & urgent red beacons
+      for (const sq of squares) {
+        if (sq.popProg < 1) {
+          sq.popProg = Math.min(1, sq.popProg + dt * 2.6);
+          const ease = 1 - Math.pow(1 - sq.popProg, 3);
+          const overshoot = sq.popProg < 0.85 ? ease * 1.06 : 1.0 + (1 - sq.popProg) * 0.4;
+          sq.group.scale.setScalar(Math.min(1.06, Math.max(0.15, overshoot)));
+          sq.group.position.y = THREE.MathUtils.lerp(sq.baseY - 2.4, sq.baseY, ease);
+          continue;
+        }
+        sq.group.scale.setScalar(1.0);
+        const isAct = sq === activeSquare, isHov = sq === hoveredSquare && !isAct;
+        sq.pressY = THREE.MathUtils.lerp(sq.pressY, isAct ? sq.targetPressY : (isHov ? 0.055 : 0), dt * 10);
+        sq.group.position.y = sq.baseY + sq.pressY + (isAct ? 0 : Math.sin(t*1.1 + sq.gx*0.9 + sq.gz*1.3)*0.022);
+        const targetOp = sq.urgent ? (0.65 + 0.30*Math.sin(t*4.2)) : (isAct ? 0.92 : (isHov ? 0.45 : 0.0));
+        sq.brackets.userData.mat.opacity = THREE.MathUtils.lerp(sq.brackets.userData.mat.opacity, targetOp, dt * 11);
+        sq.brackets.scale.setScalar(THREE.MathUtils.lerp(sq.brackets.scale.x, (isAct || sq.urgent) ? 1.0 : (isHov ? 1.025 : 1.05), dt * 11));
+
+        if (sq.urgentBeacon && sq.urgentBeacon.visible) {
+          const u = sq.urgentBeacon.userData, pulse = 0.5 + 0.5*Math.sin(t*4.2);
+          u.prism.position.y = 1.48 + Math.sin(t*3.0)*0.10; u.prism.rotation.y = t*1.6;
+          u.alertLight.intensity = 1.15 + pulse*0.75;
+          const k1 = (t*0.85)%1.0, k2 = (t*0.85+0.5)%1.0;
+          u.ring1.scale.setScalar(0.5 + k1*2.4); u.ring1Mat.opacity = (1-k1)*0.55;
+          u.ring2.scale.setScalar(0.6 + k2*1.9); u.ring2Mat.opacity = (1-k2)*0.48;
+          if (sq.lanternGlass) { sq.lanternGlass.emissive.set('#e84a38'); sq.lanternGlass.emissiveIntensity = 0.85 + pulse*0.65; }
+        } else if (sq.lanternGlass) {
+          sq.lanternGlass.emissive.set('#ffb854'); sq.lanternGlass.emissiveIntensity = 0.55;
+        }
+      }
+
+      // All animated 3D catalog furniture pieces
+      for (const ap of animatedProps) {
+        if (ap.type === 'obs') { ap.obj.userData.r1.rotation.y += dt*0.48; ap.obj.userData.r2.rotation.x -= dt*0.36; ap.obj.userData.core.rotation.y -= dt*0.95; }
+        else if (ap.type === 'crane') { ap.obj.position.y = ap.baseY + Math.sin(t*2.3)*0.07; const fl = Math.sin(t*4.0)*0.24; ap.obj.userData.wL.rotation.z = fl; ap.obj.userData.wR.rotation.z = -fl; }
+        else if (ap.type === 'waterRipple') { const k = (t*0.45)%1.0; ap.obj.scale.setScalar(0.4 + k*2.5); ap.obj.material.opacity = (1-k)*0.42; }
+        else if (ap.type === 'windmill') { ap.obj.userData.hub.rotation.z -= dt * 1.45; }
+        else if (ap.type === 'campfire') { ap.obj.userData.flame.scale.y = 1.25 + Math.sin(t * 11) * 0.22; ap.obj.userData.flame.rotation.y = t * 1.8; }
+        else if (ap.type === 'sway') { ap.obj.rotation.z = Math.sin(t * 2.6) * 0.22; }
+        else if (ap.type === 'floatSpin') { ap.obj.position.y = ap.baseY + Math.sin(t * 2.2) * 0.06; ap.obj.rotation.y += dt * 0.85; }
+      }
+
+      for (let i = flyingCranes.length - 1; i >= 0; i--) {
+        const cr = flyingCranes[i]; cr.position.y += dt*2.3; cr.position.x += Math.sin(t*3+i)*dt*0.7;
+        cr.userData.wL.rotation.z = Math.sin(t*14)*0.58; cr.userData.wR.rotation.z = -Math.sin(t*14)*0.58;
+        cr.userData.life -= dt*0.34; cr.scale.setScalar(Math.max(0.01, cr.userData.life*1.25));
+        if (cr.userData.life <= 0) { scene.remove(cr); flyingCranes.splice(i, 1); }
+      }
+      cloudGroup.children.forEach(cg => { cg.position.x += dt*cg.userData.spd; if (cg.position.x > 38) cg.position.x = -38; });
+      birds.forEach(b => {
+        b.userData.ang += dt*0.16; b.position.set(Math.cos(b.userData.ang)*b.userData.rad, b.userData.y + Math.sin(t*1.4+b.userData.ang)*0.25, Math.sin(b.userData.ang)*b.userData.rad);
+        b.rotation.y = -b.userData.ang; const fl = Math.sin(t*6.0+b.userData.ang)*0.42; b.userData.wL.rotation.z = fl; b.userData.wR.rotation.z = -fl;
+      });
+
+      // Camera glide (gently zooms toward Flurry when chatting!)
+      const panelOpen = panelEl.classList.contains('visible') && window.innerWidth > 900;
+      const dockOpen = dockEl.classList.contains('open');
+      let focusX = playerPos.x * 0.34 + (panelOpen ? 1.85 : 0.0);
+      let focusZ = playerPos.z * 0.34 + (dockOpen ? 1.45 : 0.0);
+      let zoomEff = camZoom;
+      let lookY = dockOpen ? -0.35 : 0.25;
+
+      if (flurryAI.chatting) {
+        focusX = flurryAI.pos.x;
+        focusZ = flurryAI.pos.z + 0.15;
+        zoomEff = 0.72;
+        lookY = 0.85;
+      }
+
+      const dist = plazaBounds.baseDist * zoomEff, elev = plazaBounds.baseElev * zoomEff;
+      camera.position.lerp(new THREE.Vector3(focusX + Math.sin(camYaw)*dist, elev, focusZ + Math.cos(camYaw)*dist), Math.min(1, dt*4.5));
+      camLook.lerp(new THREE.Vector3(focusX, lookY, focusZ - 0.15), Math.min(1, dt*5.0));
+      camera.lookAt(camLook);
+
+      for (const tl of tileLabels) {
+        const yOff = tl.isFront ? -0.15 : 1.38;
+        projV.copy(tl.anchor).setY(tl.sq.group.position.y + yOff).project(camera);
+        if (projV.z > 1) { tl.el.style.opacity = '0'; continue; }
+        tl.el.style.left = `${(projV.x*0.5 + 0.5)*window.innerWidth}px`;
+        tl.el.style.top  = `${(-projV.y*0.5 + 0.5)*window.innerHeight}px`;
+        tl.el.style.opacity = flurryAI.chatting ? '0' : '1';
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // ==========================================
+    // 11. Boot
+    // ==========================================
+    const [pRes, dRes] = await Promise.all([fetch('/api/presets'), fetch('/api/data')]);
+    const presets = await pRes.json();
+    emailPresets = presets.emailPresets || {};
+    llmPresets   = presets.llmPresets || {};
+    setAvailableFurnitureGlbs(presets.furnitureGlbs || []);
+    populateEmailProviderSelect();
+    populateLlmPresetPills();
+
+    flurryActor = createFlurryActor(Boolean(presets.hasFlurryGlb));
+    scene.add(flurryActor.root);
+
+    state = await dRes.json();
+    rebuildPlaza();
+    if (squares.length) {
+      flurryAI.pos.set(squares[0].x + 0.25, 0.08, squares[0].z + 0.55);
+      triggerFlurryEmote('♪', '#4c94c4', 2.0);
+    }
+    camera.position.set(0, plazaBounds.baseElev, plazaBounds.baseDist);
+    camera.lookAt(camLook);
+    setInterval(() => { evaluateAllCountsAndAlerts(); if (activeSquare?.island?.connector?.type === 'tasks' && panelEl.classList.contains('visible')) renderPanel(activeSquare); }, 15000);
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
