@@ -420,28 +420,25 @@ function createAcnhFaceCanvasRig(transparent = true) {
       }
 
       if (e === 'surprised') {
-        // Iconic ACNH Shocked eyes: huge crisp white sclera + trembling pinpoint dark pupil!
-        const jitterX = Math.sin(time * 42) * 3.5;
-        const jitterY = Math.cos(time * 38) * 2.5;
+        // Iconic ACNH Flurry blank white shocked eyes (pure white 'O O', zero black pupil!)
+        const jitterX = Math.sin(time * 36) * 2.0;
+        const jitterY = Math.cos(time * 32) * 1.5;
+        // Cute upturned outer eyelash flick
+        ctx.fillStyle = '#331222';
+        ctx.beginPath();
+        ctx.moveTo(ex + dir * 64 + jitterX, ey - 46 + jitterY);
+        ctx.quadraticCurveTo(ex + dir * 112 + jitterX, ey - 54 + jitterY, ex + dir * 118 + jitterX, ey - 94 + jitterY);
+        ctx.quadraticCurveTo(ex + dir * 102 + jitterX, ey - 14 + jitterY, ex + dir * 56 + jitterX, ey - 8 + jitterY);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#331222';
         ctx.lineWidth = 15;
         ctx.beginPath();
-        ctx.ellipse(ex, ey, 88, 102, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex + jitterX, ey + jitterY, 88, 102, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-
-        // Pinpoint pupil + tiny sparkle
-        const px = ex + lookX * 14 + jitterX;
-        const py = ey + lookY * 12 + jitterY;
-        ctx.fillStyle = '#240a16';
-        ctx.beginPath();
-        ctx.arc(px, py, 26, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(px - 8, py - 9, 9, 0, Math.PI * 2);
-        ctx.fill();
         return;
       }
 
