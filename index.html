@@ -350,6 +350,16 @@
       display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px;
     }
     .fb-react-bar {
+      display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px;
+    }
+    .fb-react-btn {
+      border: 1px solid #ecd8c7; background: #fffaf2; color: #6b5245;
+      padding: 2px 7.5px; border-radius: 999px; font-size: 10.5px; font-weight: 620;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .fb-react-btn:hover { background: #fff; border-color: #e88495; color: #36241c; transform: translateY(-1px); }
+    .fb-react-btn.active { background: #eb7a8c; color: #fff; border-color: #eb7a8c; }
+    .fb-react-bar {
       display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
       margin-bottom: 7px;
     }
@@ -1034,6 +1044,7 @@
     <div id="fb-chat-view">
       <div class="fb-speech" id="fb-speech">你好呀，你来找我玩啦！</div>
       <div class="fb-actions" id="fb-actions"></div>
+      <div class="fb-react-bar" id="fb-react-bar"></div>
       <div class="fb-input-row">
         <input id="fb-input" placeholder="和雪美说点什么，或帮你记待办..." autocomplete="off" />
         <button class="fb-send-btn" id="fb-send" title="发送 (Enter)">➤</button>
@@ -2104,15 +2115,18 @@
     // ==========================================
     let flurryActor = null;
     const MOOD_META = {
-      smile:     { label: '✿ 开心', emote: '✿', color: '#e07294' },
-      angry:     { label: '💢 气鼓鼓', emote: '💢', color: '#d94b3d' },
-      shock:     { label: '！震惊', emote: '!', color: '#e07a32' },
-      happy:     { label: '✿ 开心', emote: '✿', color: '#e07294' },
+      smile:     { label: '✿ 喜悦', emote: '✿', color: '#e07294' },
+      happy:     { label: '✿ 喜悦', emote: '✿', color: '#e07294' },
+      glee:      { label: '🎵 欢呼', emote: '♪', color: '#e88b4f' },
       shy:       { label: '♡ 害羞', emote: '♡', color: '#e36b88' },
       surprised: { label: '！震惊', emote: '!', color: '#e06b57' },
+      shock:     { label: '！震惊', emote: '!', color: '#e07a32' },
+      angry:     { label: '💢 生气', emote: '💢', color: '#d94b3d' },
       thinking:  { label: '？思考', emote: '?', color: '#5c8fc4' },
       proud:     { label: '✨ 得意', emote: '✨', color: '#d99a3a' },
-      worried:   { label: '💧 担心', emote: '💧', color: '#5b92c4' },
+      worried:   { label: '💧 委屈', emote: '💧', color: '#5b92c4' },
+      sad:       { label: '😢 难过', emote: '💧', color: '#4d82b8' },
+      mischief:  { label: '😏 偷笑', emote: '✨', color: '#8a5ec4' },
       sleepy:    { label: 'zZz 犯困', emote: 'zZz', color: '#7898c4' },
       neutral:   { label: '♪ 乖巧', emote: '♪', color: '#4c94c4' },
     };
@@ -2816,7 +2830,7 @@
       const bar = document.getElementById('fb-react-bar');
       if (!bar) return;
       bar.innerHTML = '';
-      ['happy', 'shy', 'surprised', 'thinking', 'proud', 'worried', 'sleepy', 'neutral'].forEach(k => {
+      ['happy', 'glee', 'shy', 'surprised', 'angry', 'thinking', 'proud', 'worried', 'sad', 'mischief', 'sleepy', 'neutral'].forEach(k => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'fb-react-btn';
@@ -4738,7 +4752,15 @@
         flurryActor.root.position.set(flurryAI.pos.x, fGroundY + fBob + fJoyY, flurryAI.pos.z);
         flurryActor.root.rotation.y = flurryAI.yaw;
 
-        // Update AnimationMixer & Morph Targets if a rigged GLB is ever provided
+        // Feed live 3D gaze target so Flurry's eyes & Head bone naturally track Camera (chatting) or Player!
+        if (flurryActor.setGazeTargetWorld) {
+          flurryActor.setGazeTargetWorld(flurryAI.chatting ? camera.position : player.position);
+        }
+        if (flurryActor.setVfxActive) {
+          flurryActor.setVfxActive(flurryAI.chatting || flurryAI.reactTimer > 0 || flurryAI.state === 'snooze' || flurryAI.state === 'greet');
+        }
+
+        // Update AnimationMixer, Live 60fps Curved ACNH Face, Spring Ears & 3D Reaction VFX!
         if (flurryActor.update) flurryActor.update(dt);
         if (flurryActor.hasRigAnimations) {
           const clipIntent = flurryAI.chatting

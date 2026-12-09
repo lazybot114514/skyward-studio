@@ -30,7 +30,7 @@ export function getPBRTex(file, rx = 1, ry = rx, isColor = false) {
   clone.repeat.set(rx, ry);
   clone.anisotropy = 8;
   clone.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  clone.needsUpdate = true;
+  if (base.image) clone.needsUpdate = true;
   // Ensure cloned texture updates once underlying image finishes loading
   if (!base.image) {
     const check = setInterval(() => {

@@ -638,8 +638,8 @@ const server = http.createServer(async (req, res) => {
       const systemPrompt = `你是住在这座云端空岛工作台上的 3D 小仓鼠助手「${companionName}」，性格鲜活可爱、有自己的真实小情绪、说话简短灵动不啰嗦。${nicknameRule}
 你的回复必须**简短轻盈**（一般 1~3 句，最多不超过 85 字），适合显示在头顶小气泡里！
 ${moodInstruction}
-【表情协议】你必须在回复的最开头输出一个方括号表情标签（只能从这 4 个里选一个）：
-[smile] 开心笑眼 | [angry] 生气怒眼 | [shock] 震惊白眼 | [neutral] 乖巧原版脸
+【表情协议】你必须在回复的最开头输出一个方括号表情标签（从这 12 种动森表情里选最贴切的一个）：
+[happy] 喜悦笑眼飘花 | [glee] 欢呼雀跃 | [shy] 害羞脸红冒心 | [surprised] 震惊大白眼 | [angry] 生气喷白烟 | [thinking] 歪头思考 | [proud] 星星眼得意 | [worried] 委屈汗滴 | [sad] 泪眼难过 | [mischief] 坏笑偷乐 | [sleepy] 犯困鼻涕泡 | [neutral] 乖巧原版脸
 【情绪演化协议】你必须在回复的最末尾输出一个标签 [MOOD_DELTA:+N] 或 [MOOD_DELTA:-N]（整数范围 -20 到 +35），如实反映用户刚才这句话让你变开心了（例如真诚哄你/道歉/夸奖 +18~+35，普通友好聊天 +3~+8）还是更生气了（例如嘴硬/嘲笑/继续欺负 -8~-18，无变化写 +0）。
 【快捷代办动作】只有当用户**明确让你记待办或定时任务**时，才在回复中追加动作标签（否则不要输出）：
 - 记待办：[ACTION:ADD_TODO|待办标题]
@@ -671,9 +671,9 @@ ${workspaceContext}${extraPersona}`;
       const parsed = JSON.parse(llmText);
       let rawReply = parsed.choices?.[0]?.message?.content?.trim() || '[happy] 收到啦，我在听呢！';
 
-      // Extract leading [mood] tag (supports our 3 iconic expressions + neutral + legacy aliases)
+      // Extract leading [mood] tag (all 12 authentic ACNH expressions + aliases)
       let mood = 'neutral';
-      const moodMatch = rawReply.match(/^\[(smile|angry|shock|happy|shy|surprised|thinking|proud|worried|sleepy|neutral)\]\s*/i);
+      const moodMatch = rawReply.match(/^\[(smile|happy|glee|shy|surprised|shock|angry|thinking|proud|worried|sad|mischief|sleepy|neutral)\]\s*/i);
       if (moodMatch) {
         mood = moodMatch[1].toLowerCase();
         rawReply = rawReply.slice(moodMatch[0].length).trim();
